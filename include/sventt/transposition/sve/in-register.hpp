@@ -401,7 +401,7 @@ public:
         }
       }
     } else {
-      throw std::invalid_argument{"Unsupported SVE vector length"};
+      transpose_in_place_sve(dst, dim);
     }
   }
 };
