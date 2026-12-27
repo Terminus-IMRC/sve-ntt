@@ -45,7 +45,7 @@ public:
         }
 
         for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
 
             base_type::load_subblock(x0, x1, x2, x3, x4, x5, x6, x7, &block[0],
@@ -69,6 +69,11 @@ public:
           "Matrix dimensions are not divisible by block dimensions"};
     }
 
+    if constexpr (cntd != 8) {
+      transpose_in_place_sve<false>(dst, dim);
+      return;
+    }
+
     PageMemory<std::uint64_t> block{
         ld_block * (block_rows * 2 - 1) + block_columns, true};
     std::uint64_t *const block0{&block[0]}, *const block1{
@@ -84,7 +89,7 @@ public:
             copy_type::copy(&block1[ld_block * jj], &dst[dim * (j + jj) + i]);
           }
 
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
               svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
               svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;
@@ -107,16 +112,29 @@ public:
             copy_type::copy(&block0[ld_block * ii], &dst[dim * (i + ii) + j]);
           }
 
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             for (std::uint64_t jj = 0; jj < ii; jj += 8) {
               svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
+              svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;
 
               base_type::load_subblock(x0, x1, x2, x3, x4, x5, x6, x7,
                                        &block0[0], ld_block, 0, 0, ii, jj);
+              base_type::load_subblock(y0, y1, y2, y3, y4, y5, y6, y7,
+                                       &block0[0], ld_block, 0, 0, jj, ii);
 
               base_type::store_subblock(dst, dim, i, i, ii, jj, x0, x1, x2, x3,
                                         x4, x5, x6, x7);
+              base_type::store_subblock(dst, dim, i, i, jj, ii, y0, y1, y2, y3,
+                                        y4, y5, y6, y7);
             }
+
+            /* The remaining ii = jj case. */
+            svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
+
+            base_type::load_subblock(x0, x1, x2, x3, x4, x5, x6, x7,
+                                     &block0[0], ld_block, 0, 0, ii, ii);
+            base_type::store_subblock(dst, dim, i, i, ii, ii, x0, x1, x2, x3,
+                                      x4, x5, x6, x7);
           }
         }
       }
@@ -156,7 +174,7 @@ public:
         }
 
         for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
 
             base_type::load_subblock(x0, x1, x2, x3, x4, x5, x6, x7, &block[0],
@@ -180,6 +198,11 @@ public:
           "Matrix dimensions are not divisible by block dimensions"};
     }
 
+    if constexpr (cntd != 8) {
+      transpose_in_place_sve<true>(dst, dim);
+      return;
+    }
+
     /* TODO: Manage this buffer in a smarter way. */
     thread_local PageMemory<std::uint64_t> block{
         ld_block * (block_rows * 2 - 1) + block_columns, true};
@@ -197,7 +220,7 @@ public:
             copy_type::copy(&block1[ld_block * jj], &dst[dim * (j + jj) + i]);
           }
 
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
               svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
               svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;
@@ -220,7 +243,7 @@ public:
             copy_type::copy(&block0[ld_block * ii], &dst[dim * (i + ii) + j]);
           }
 
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             for (std::uint64_t jj = 0; jj < ii; jj += 8) {
               svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
               svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;

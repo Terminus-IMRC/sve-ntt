@@ -292,6 +292,15 @@ public:
           "Block dimensions are not divisible by SVE vector length"};
     }
 
+    if constexpr (cntd != 8) {
+      transpose_in_place_sve<false>(dst, dim);
+      return;
+    }
+    if (block_cols != 8) {
+      transpose_in_place_sve<false>(dst, dim);
+      return;
+    }
+
     const svbool_t ptrue{svptrue_b8()};
     const svuint64_t offset{svindex_u64(0, dim)};
 
@@ -646,6 +655,15 @@ public:
           "Block dimensions are not divisible by SVE vector length"};
     }
 
+    if constexpr (cntd != 8) {
+      transpose_in_place_sve<true>(dst, dim);
+      return;
+    }
+    if (block_cols != 8) {
+      transpose_in_place_sve<true>(dst, dim);
+      return;
+    }
+
     const svbool_t ptrue{svptrue_b8()};
     const svuint64_t offset{svindex_u64(0, dim)};
 
@@ -732,6 +750,24 @@ public:
     if (block_rows % cntd != 0) {
       throw std::invalid_argument{
           "Block dimensions are not divisible by SVE vector length"};
+    }
+
+    if constexpr (cntd != 8) {
+      const svbool_t ptrue{svptrue_b8()};
+      const svuint64_t offset{svindex_u64(0, ld_src)};
+      for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
+        for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
+            for (std::uint64_t k = 0; k < block_cols; ++k) {
+              const svuint64_t x{
+                  svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + k],
+                                     offset)};
+              svst1(ptrue, &dst[ld_dst * (j + k) + i + ii], x);
+            }
+          }
+        }
+      }
+      return;
     }
 
     const svbool_t ptrue{svptrue_b8()};
@@ -878,6 +914,25 @@ public:
     if (block_rows % cntd != 0) {
       throw std::invalid_argument{
           "Block dimensions are not divisible by SVE vector length"};
+    }
+
+    if constexpr (cntd != 8) {
+      const svbool_t ptrue{svptrue_b8()};
+      const svuint64_t offset{svindex_u64(0, ld_src)};
+      [[omp::directive(for, collapse(2))]]
+      for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
+        for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
+            for (std::uint64_t k = 0; k < block_cols; ++k) {
+              const svuint64_t x{
+                  svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + k],
+                                     offset)};
+              svst1(ptrue, &dst[ld_dst * (j + k) + i + ii], x);
+            }
+          }
+        }
+      }
+      return;
     }
 
     const svbool_t ptrue{svptrue_b8()};

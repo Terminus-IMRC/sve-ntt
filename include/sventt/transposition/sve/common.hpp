@@ -9,6 +9,8 @@
 
 #include <arm_sve.h>
 
+#include "sventt/common/sve.hpp"
+
 namespace sventt {
 
 inline void swap(svuint64_t &x0, svuint64_t &x1) {
@@ -379,6 +381,113 @@ inline void interleave_and_store(std::uint64_t *const dst, svuint64_t x0,
     svst1_vnum(ptrue, dst, 7, x7);
   } else {
     throw std::runtime_error{"Unsupported number of shuffle stages"};
+  }
+}
+
+inline void transpose_in_place_sve_row(std::uint64_t *const dst,
+                                       const std::uint64_t dim,
+                                       const std::uint64_t i) {
+  const svbool_t ptrue{svptrue_b8()};
+
+  if constexpr (cntd == 2) {
+    for (std::uint64_t j = 0; j <= i; j += 2) {
+      svuint64_t x0{svld1(ptrue, &dst[dim * (i + 0) + j])};
+      svuint64_t x1{svld1(ptrue, &dst[dim * (i + 1) + j])};
+      svuint64_t y0{svld1(ptrue, &dst[dim * (j + 0) + i])};
+      svuint64_t y1{svld1(ptrue, &dst[dim * (j + 1) + i])};
+
+      transpose_2x2(x0, x1);
+      transpose_2x2(y0, y1);
+
+      svst1(ptrue, &dst[dim * (j + 0) + i], x0);
+      svst1(ptrue, &dst[dim * (j + 1) + i], x1);
+      svst1(ptrue, &dst[dim * (i + 0) + j], y0);
+      svst1(ptrue, &dst[dim * (i + 1) + j], y1);
+    }
+  } else if constexpr (cntd == 4) {
+    for (std::uint64_t j = 0; j <= i; j += 4) {
+      svuint64_t x0{svld1(ptrue, &dst[dim * (i + 0) + j])};
+      svuint64_t x1{svld1(ptrue, &dst[dim * (i + 1) + j])};
+      svuint64_t x2{svld1(ptrue, &dst[dim * (i + 2) + j])};
+      svuint64_t x3{svld1(ptrue, &dst[dim * (i + 3) + j])};
+      svuint64_t y0{svld1(ptrue, &dst[dim * (j + 0) + i])};
+      svuint64_t y1{svld1(ptrue, &dst[dim * (j + 1) + i])};
+      svuint64_t y2{svld1(ptrue, &dst[dim * (j + 2) + i])};
+      svuint64_t y3{svld1(ptrue, &dst[dim * (j + 3) + i])};
+
+      transpose_4x4_lazy(x0, x1, x2, x3);
+      transpose_4x4_lazy(y0, y1, y2, y3);
+
+      svst1(ptrue, &dst[dim * (j + 0) + i], x0);
+      svst1(ptrue, &dst[dim * (j + 1) + i], x1);
+      svst1(ptrue, &dst[dim * (j + 2) + i], x2);
+      svst1(ptrue, &dst[dim * (j + 3) + i], x3);
+      svst1(ptrue, &dst[dim * (i + 0) + j], y0);
+      svst1(ptrue, &dst[dim * (i + 1) + j], y1);
+      svst1(ptrue, &dst[dim * (i + 2) + j], y2);
+      svst1(ptrue, &dst[dim * (i + 3) + j], y3);
+    }
+  } else if constexpr (cntd == 8) {
+    for (std::uint64_t j = 0; j <= i; j += 8) {
+      svuint64_t x0{svld1(ptrue, &dst[dim * (i + 0) + j])};
+      svuint64_t x1{svld1(ptrue, &dst[dim * (i + 1) + j])};
+      svuint64_t x2{svld1(ptrue, &dst[dim * (i + 2) + j])};
+      svuint64_t x3{svld1(ptrue, &dst[dim * (i + 3) + j])};
+      svuint64_t x4{svld1(ptrue, &dst[dim * (i + 4) + j])};
+      svuint64_t x5{svld1(ptrue, &dst[dim * (i + 5) + j])};
+      svuint64_t x6{svld1(ptrue, &dst[dim * (i + 6) + j])};
+      svuint64_t x7{svld1(ptrue, &dst[dim * (i + 7) + j])};
+      svuint64_t y0{svld1(ptrue, &dst[dim * (j + 0) + i])};
+      svuint64_t y1{svld1(ptrue, &dst[dim * (j + 1) + i])};
+      svuint64_t y2{svld1(ptrue, &dst[dim * (j + 2) + i])};
+      svuint64_t y3{svld1(ptrue, &dst[dim * (j + 3) + i])};
+      svuint64_t y4{svld1(ptrue, &dst[dim * (j + 4) + i])};
+      svuint64_t y5{svld1(ptrue, &dst[dim * (j + 5) + i])};
+      svuint64_t y6{svld1(ptrue, &dst[dim * (j + 6) + i])};
+      svuint64_t y7{svld1(ptrue, &dst[dim * (j + 7) + i])};
+
+      transpose_8x8(x0, x1, x2, x3, x4, x5, x6, x7);
+      transpose_8x8(y0, y1, y2, y3, y4, y5, y6, y7);
+
+      svst1(ptrue, &dst[dim * (j + 0) + i], x0);
+      svst1(ptrue, &dst[dim * (j + 1) + i], x1);
+      svst1(ptrue, &dst[dim * (j + 2) + i], x2);
+      svst1(ptrue, &dst[dim * (j + 3) + i], x3);
+      svst1(ptrue, &dst[dim * (j + 4) + i], x4);
+      svst1(ptrue, &dst[dim * (j + 5) + i], x5);
+      svst1(ptrue, &dst[dim * (j + 6) + i], x6);
+      svst1(ptrue, &dst[dim * (j + 7) + i], x7);
+      svst1(ptrue, &dst[dim * (i + 0) + j], y0);
+      svst1(ptrue, &dst[dim * (i + 1) + j], y1);
+      svst1(ptrue, &dst[dim * (i + 2) + j], y2);
+      svst1(ptrue, &dst[dim * (i + 3) + j], y3);
+      svst1(ptrue, &dst[dim * (i + 4) + j], y4);
+      svst1(ptrue, &dst[dim * (i + 5) + j], y5);
+      svst1(ptrue, &dst[dim * (i + 6) + j], y6);
+      svst1(ptrue, &dst[dim * (i + 7) + j], y7);
+    }
+  }
+}
+
+template <bool parallel = true>
+inline void transpose_in_place_sve(std::uint64_t *const dst,
+                                   const std::uint64_t dim) {
+  if (dim % cntd != 0) {
+    throw std::invalid_argument{
+        "Matrix dimensions are not divisible by SVE vector length"};
+  }
+
+  if constexpr (cntd != 2 && cntd != 4 && cntd != 8) {
+    throw std::invalid_argument{"Unsupported SVE vector length"};
+  } else if constexpr (parallel) {
+    [[omp::directive(for)]]
+    for (std::uint64_t i = 0; i < dim; i += cntd) {
+      transpose_in_place_sve_row(dst, dim, i);
+    }
+  } else {
+    for (std::uint64_t i = 0; i < dim; i += cntd) {
+      transpose_in_place_sve_row(dst, dim, i);
+    }
   }
 }
 
