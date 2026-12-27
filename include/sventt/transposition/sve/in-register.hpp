@@ -138,17 +138,49 @@ public:
       [[omp::directive(for, collapse(2))]]
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 2) {
-            for (std::uint64_t jj = 0; jj < block_cols; jj += 2) {
-              svuint64_t x0, x1;
+          for (std::uint64_t ii = 0; ii < block_rows; ii += 4) {
+            for (std::uint64_t jj = 0; jj < block_cols; jj += 4) {
+              svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
 
-              x0 = svld1(ptrue, &src[ld_src * (i + ii + 0) + j + jj]);
-              x1 = svld1(ptrue, &src[ld_src * (i + ii + 1) + j + jj]);
+              x0 =
+                  svld1(ptrue, &src[ld_src * (i + ii + 0) + j + jj + cntd * 0]);
+              x1 =
+                  svld1(ptrue, &src[ld_src * (i + ii + 0) + j + jj + cntd * 1]);
+              x2 =
+                  svld1(ptrue, &src[ld_src * (i + ii + 1) + j + jj + cntd * 0]);
+              x3 =
+                  svld1(ptrue, &src[ld_src * (i + ii + 1) + j + jj + cntd * 1]);
+              x4 =
+                  svld1(ptrue, &src[ld_src * (i + ii + 2) + j + jj + cntd * 0]);
+              x5 =
+                  svld1(ptrue, &src[ld_src * (i + ii + 2) + j + jj + cntd * 1]);
+              x6 =
+                  svld1(ptrue, &src[ld_src * (i + ii + 3) + j + jj + cntd * 0]);
+              x7 =
+                  svld1(ptrue, &src[ld_src * (i + ii + 3) + j + jj + cntd * 1]);
 
-              transpose_2x2(x0, x1);
+              deinterleave(x0, x1);
+              deinterleave(x2, x3);
+              deinterleave(x4, x5);
+              deinterleave(x6, x7);
+              swap(x1, x2);
+              swap(x5, x6);
 
-              svst1(ptrue, &dst[ld_dst * (j + jj + 0) + i + ii], x0);
-              svst1(ptrue, &dst[ld_dst * (j + jj + 1) + i + ii], x1);
+              deinterleave(x0, x1);
+              deinterleave(x2, x3);
+              deinterleave(x4, x5);
+              deinterleave(x6, x7);
+              swap(x1, x4);
+              swap(x3, x6);
+
+              svst1(ptrue, &dst[ld_dst * (j + jj + 0) + i + ii + cntd * 0], x0);
+              svst1(ptrue, &dst[ld_dst * (j + jj + 0) + i + ii + cntd * 1], x1);
+              svst1(ptrue, &dst[ld_dst * (j + jj + 1) + i + ii + cntd * 0], x2);
+              svst1(ptrue, &dst[ld_dst * (j + jj + 1) + i + ii + cntd * 1], x3);
+              svst1(ptrue, &dst[ld_dst * (j + jj + 2) + i + ii + cntd * 0], x4);
+              svst1(ptrue, &dst[ld_dst * (j + jj + 2) + i + ii + cntd * 1], x5);
+              svst1(ptrue, &dst[ld_dst * (j + jj + 3) + i + ii + cntd * 0], x6);
+              svst1(ptrue, &dst[ld_dst * (j + jj + 3) + i + ii + cntd * 1], x7);
             }
           }
         }

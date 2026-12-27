@@ -11,6 +11,14 @@
 
 namespace sventt {
 
+inline void swap(svuint64_t &x0, svuint64_t &x1) {
+  svuint64_t y;
+
+  y = x0;
+  x0 = x1;
+  x1 = y;
+}
+
 inline void transpose_2x2(svuint64_t &x0, svuint64_t &x1) {
   svuint64_t y0, y1;
 
