@@ -296,6 +296,10 @@ public:
       transpose_in_place_sve<false>(dst, dim);
       return;
     }
+    if (block_cols != 8) {
+      transpose_in_place_sve<false>(dst, dim);
+      return;
+    }
 
     const svbool_t ptrue{svptrue_b8()};
     const svuint64_t offset{svindex_u64(0, dim)};
@@ -652,6 +656,10 @@ public:
     }
 
     if constexpr (cntd != 8) {
+      transpose_in_place_sve<true>(dst, dim);
+      return;
+    }
+    if (block_cols != 8) {
       transpose_in_place_sve<true>(dst, dim);
       return;
     }
