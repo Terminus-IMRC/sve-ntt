@@ -126,6 +126,12 @@ public:
       throw std::invalid_argument{
           "Block dimensions are not divisible by SVE vector length"};
     }
+    if constexpr (cntd == 2) {
+      if (block_rows % 4 != 0 || block_cols % 4 != 0) {
+        throw std::invalid_argument{
+            "Block dimensions need to be divisible by 4 for 128-bit SVE"};
+      }
+    }
 
     /* TODO: Support block_rows != block_cols cases? */
     if (block_rows == block_cols && dst == src && src_rows == src_cols &&
