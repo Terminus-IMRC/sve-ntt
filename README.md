@@ -112,7 +112,7 @@ Since the SVE is not *completely* scalable, some parameters such as the number
 of shuffle stages vary depending on the vector length; thus, the vector length
 needs to be fixed at compile time.
 This library currently supports 128-bit, 256-bit, and 512-bit SVE units, which
-covers all the processors publicly available (as of July 2025).
+covers all the vector lengths implemented by currently available processors.
 
 The target microarchitecture and vector length are configured through the CMake
 cache variables `SVENTT_TARGET_CPU` and `SVENTT_SVE_VECTOR_BITS`.
@@ -120,11 +120,18 @@ The example combinations of these values are as follows:
 
 | Microarchitecture (processor) | `SVENTT_TARGET_CPU` | `SVENTT_SVE_VECTOR_BITS` |
 | -- | -- | -- |
+| Arm Neoverse N2 (Alibaba Yitian 710, Microsoft Azure Cobalt 100) | `neoverse-n2` | `128` |
+| Arm Neoverse N3 (Google Axion N4A) | `neoverse-n3` | `128` |
+| Arm Neoverse V1 (AWS Graviton3/3E, SiPearl Rhea1) | `neoverse-v1` | `256` |
+| Arm Neoverse V2 (AWS Graviton4, Google Axion C4A, NVIDIA Grace) | `neoverse-v2` | `128` |
+| Arm Neoverse V3 (Arm AGI CPU, AWS Graviton5, Microsoft Azure Cobalt 200) | `neoverse-v3` | `128` |
 | Fujitsu A64FX | `a64fx` | `512` |
-| Arm Neoverse V1 (AWS Graviton3/3E) | `neoverse-v1` | `256` |
-| Arm Neoverse V2 (AWS Graviton4, Google Axion, NVIDIA Grace) | `neoverse-v2` | `128` |
-| Arm Neoverse V3 (NVIDIA Thor) | `neoverse-v3` | `128` |
-| Arm Neoverse N2 (Alibaba Yitian 710, Azure Cobalt 100) | `neoverse-n2` | `128` |
+| FUJITSU-MONAKA | `fujitsu-monaka` | `256` |
+| HiSilicon HIP12 (Huawei Kunpeng 950) | `hip12` | `256` |
+| NVIDIA Olympus (NVIDIA Vera CPU) | `olympus` | `128` |
+
+(Note: Processors such as Apple M4, M5, and M6 implement Streaming SVE mode,
+which this library does not currently support.)
 
 For example, to build and run the tests and benchmarks for the Fujitsu A64FX
 processor, run the following commands:
