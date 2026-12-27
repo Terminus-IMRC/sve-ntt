@@ -10,12 +10,50 @@
 #include <arm_sve.h>
 
 #include "sventt/common/sve.hpp"
+#include "sventt/transposition/sve/common.hpp"
 
 namespace sventt {
 
 template <std::uint64_t num_shuffle_stages> class TransposeSVEInRegisterBase {
 
   static_assert(0 <= num_shuffle_stages && num_shuffle_stages <= 3);
+
+  static void load_subblock_gather(
+      svuint64_t &x0, svuint64_t &x1, svuint64_t &x2, svuint64_t &x3,
+      svuint64_t &x4, svuint64_t &x5, svuint64_t &x6, svuint64_t &x7,
+      const std::uint64_t *const src, const std::uint64_t ld_src,
+      const std::uint64_t i, const std::uint64_t j, const std::uint64_t ii,
+      const std::uint64_t jj) noexcept {
+    const svbool_t ptrue{svptrue_b8()};
+    const svuint64_t offset{svindex_u64(0, ld_src)};
+
+    x0 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + jj + 0], offset);
+    x1 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + jj + 1], offset);
+    x2 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + jj + 2], offset);
+    x3 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + jj + 3], offset);
+    x4 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + jj + 4], offset);
+    x5 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + jj + 5], offset);
+    x6 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + jj + 6], offset);
+    x7 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + jj + 7], offset);
+  }
+
+  static void store_subblock_gather(
+      std::uint64_t *const dst, const std::uint64_t ld_dst,
+      const std::uint64_t i, const std::uint64_t j, const std::uint64_t ii,
+      const std::uint64_t jj, const svuint64_t x0, const svuint64_t x1,
+      const svuint64_t x2, const svuint64_t x3, const svuint64_t x4,
+      const svuint64_t x5, const svuint64_t x6, const svuint64_t x7) noexcept {
+    const svbool_t ptrue{svptrue_b8()};
+
+    svst1(ptrue, &dst[ld_dst * (j + jj + 0) + i + ii], x0);
+    svst1(ptrue, &dst[ld_dst * (j + jj + 1) + i + ii], x1);
+    svst1(ptrue, &dst[ld_dst * (j + jj + 2) + i + ii], x2);
+    svst1(ptrue, &dst[ld_dst * (j + jj + 3) + i + ii], x3);
+    svst1(ptrue, &dst[ld_dst * (j + jj + 4) + i + ii], x4);
+    svst1(ptrue, &dst[ld_dst * (j + jj + 5) + i + ii], x5);
+    svst1(ptrue, &dst[ld_dst * (j + jj + 6) + i + ii], x6);
+    svst1(ptrue, &dst[ld_dst * (j + jj + 7) + i + ii], x7);
+  }
 
 public:
   static void
@@ -56,6 +94,10 @@ public:
                 const std::uint64_t ii, const std::uint64_t jj)
     requires(num_shuffle_stages == 1)
   {
+    if constexpr (cntd != 8) {
+      load_subblock_gather(x0, x1, x2, x3, x4, x5, x6, x7, src, ld_src, i, j, ii, jj);
+      return;
+    }
     const svbool_t ptrue{svptrue_b8()};
 
     const svuint64_t offset{svmla_m(ptrue, svand_x(ptrue, svindex_u64(0, 1), 1),
@@ -99,6 +141,10 @@ public:
                 const std::uint64_t ii, const std::uint64_t jj)
     requires(num_shuffle_stages == 2)
   {
+    if constexpr (cntd != 8) {
+      load_subblock_gather(x0, x1, x2, x3, x4, x5, x6, x7, src, ld_src, i, j, ii, jj);
+      return;
+    }
     const svbool_t ptrue{svptrue_b8()};
 
     const svuint64_t offset{svmla_m(ptrue, svand_x(ptrue, svindex_u64(0, 1), 3),
@@ -151,6 +197,10 @@ public:
                 const std::uint64_t ii, const std::uint64_t jj)
     requires(num_shuffle_stages == 3)
   {
+    if constexpr (cntd != 8) {
+      load_subblock_gather(x0, x1, x2, x3, x4, x5, x6, x7, src, ld_src, i, j, ii, jj);
+      return;
+    }
     const svbool_t ptrue{svptrue_b8()};
 
     x0 = svld1(ptrue, &src[ld_src * (i + ii + 0) + j + jj]);
@@ -195,6 +245,10 @@ public:
                  const svuint64_t x6, const svuint64_t x7)
     requires(num_shuffle_stages == 1)
   {
+    if constexpr (cntd != 8) {
+      store_subblock_gather(dst, ld_dst, i, j, ii, jj, x0, x1, x2, x3, x4, x5, x6, x7);
+      return;
+    }
     const svbool_t ptrue{svptrue_b8()};
 
     svst1(ptrue, &dst[ld_dst * (j + jj + 0) + i + ii], x0);
@@ -216,6 +270,10 @@ public:
                  const svuint64_t x6, const svuint64_t x7)
     requires(num_shuffle_stages == 2)
   {
+    if constexpr (cntd != 8) {
+      store_subblock_gather(dst, ld_dst, i, j, ii, jj, x0, x1, x2, x3, x4, x5, x6, x7);
+      return;
+    }
     const svbool_t ptrue{svptrue_b8()};
 
     svst1(ptrue, &dst[ld_dst * (j + jj + 0) + i + ii], x0);
@@ -237,6 +295,10 @@ public:
                  const svuint64_t x6, const svuint64_t x7)
     requires(num_shuffle_stages == 3)
   {
+    if constexpr (cntd != 8) {
+      store_subblock_gather(dst, ld_dst, i, j, ii, jj, x0, x1, x2, x3, x4, x5, x6, x7);
+      return;
+    }
     const svbool_t ptrue{svptrue_b8()};
 
     svst1(ptrue, &dst[ld_dst * (j + jj + 0) + i + ii], x0);
@@ -282,7 +344,7 @@ public:
 
     for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
       for (std::uint64_t j = 0; j < src_cols; j += block_columns) {
-        for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+        for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
           for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
             base_type::transpose_subblock(dst, src, ld_dst, ld_src, i, j, ii,
                                           jj);
@@ -302,10 +364,15 @@ public:
           "Matrix dimensions are not divisible by block dimensions"};
     }
 
+    if constexpr (cntd != 8) {
+      transpose_in_place_sve<false>(dst, dim);
+      return;
+    }
+
     for (std::uint64_t i = 0; i < dim; i += block_rows) {
       for (std::uint64_t j = 0; j <= i; j += block_columns) {
         if (j < i) {
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
               svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
               svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;
@@ -323,7 +390,7 @@ public:
           }
         } else {
           /* The remaining i = j case. */
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             for (std::uint64_t jj = 0; jj < ii; jj += 8) {
               svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
               svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;
@@ -369,7 +436,7 @@ public:
     [[omp::directive(for, collapse(2))]]
     for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
       for (std::uint64_t j = 0; j < src_cols; j += block_columns) {
-        for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+        for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
           for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
             base_type::transpose_subblock(dst, src, ld_dst, ld_src, i, j, ii,
                                           jj);
@@ -389,11 +456,16 @@ public:
           "Matrix dimensions are not divisible by block dimensions"};
     }
 
+    if constexpr (cntd != 8) {
+      transpose_in_place_sve<true>(dst, dim);
+      return;
+    }
+
     [[omp::directive(for, collapse(2))]]
     for (std::uint64_t i = 0; i < dim; i += block_rows) {
       for (std::uint64_t j = 0; j <= i; j += block_columns) {
         if (j < i) {
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
               svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
               svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;
@@ -411,7 +483,7 @@ public:
           }
         } else {
           /* The remaining i = j case. */
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             for (std::uint64_t jj = 0; jj < ii; jj += 8) {
               svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
               svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;

@@ -51,7 +51,7 @@ public:
         }
 
         for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
 
             base_type::load_subblock(x0, x1, x2, x3, x4, x5, x6, x7,
@@ -80,6 +80,11 @@ public:
           "Matrix dimensions are not divisible by block dimensions"};
     }
 
+    if constexpr (cntd != 8) {
+      transpose_in_place_sve<false>(dst, dim);
+      return;
+    }
+
     PageMemory<std::uint64_t> block{
         (ld_block_row * (block_rows - 1) + block_columns) +
             (ld_block_column * (block_columns - 1) + block_rows),
@@ -100,7 +105,7 @@ public:
                                 &dst[dim * (j + jj) + i]);
           }
 
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
               svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
               svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;
@@ -135,7 +140,7 @@ public:
                                 &dst[dim * (i + ii) + j]);
           }
 
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
               svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
 
@@ -198,7 +203,7 @@ public:
         }
 
         for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
 
             base_type::load_subblock(x0, x1, x2, x3, x4, x5, x6, x7,
@@ -227,6 +232,11 @@ public:
           "Matrix dimensions are not divisible by block dimensions"};
     }
 
+    if constexpr (cntd != 8) {
+      transpose_in_place_sve<true>(dst, dim);
+      return;
+    }
+
     thread_local PageMemory<std::uint64_t> block{
         (ld_block_row * (block_rows - 1) + block_columns) +
             (ld_block_column * (block_columns - 1) + block_rows),
@@ -249,7 +259,7 @@ public:
                                 &dst[dim * (j + jj) + i]);
           }
 
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
               svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
               svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;
@@ -284,7 +294,7 @@ public:
                                 &dst[dim * (i + ii) + j]);
           }
 
-          for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
               svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
 
