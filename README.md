@@ -112,29 +112,47 @@ Since the SVE is not *completely* scalable, some parameters such as the number
 of shuffle stages vary depending on the vector length; thus, the vector length
 needs to be fixed at compile time.
 This library currently supports 128-bit, 256-bit, and 512-bit SVE units, which
-covers all the processors publicly available (as of July 2025).
+covers all the vector lengths implemented by currently available processors.
 
-You can specify this using the `-msve-vector-bits=<bits>` compiler option, where
-`<bits>` is the vector length in bits.
-To obtain the best performance, you also need to enable optimizations towards
-your target processor using the `-mcpu=<uarch>`, `-mtune=<uarch>`, and `-Ofast`
-compiler options, where `<uarch>` is the target microarchitecture.
+The target microarchitecture and vector length are configured through the CMake
+cache variables `SVENTT_TARGET_CPU` and `SVENTT_SVE_VECTOR_BITS`.
 The example combinations of these values are as follows:
 
-| Microarchitecture | Implemented/used in | `<uarch>` | `<bits>` |
-| -- | -- | -- | -- |
-| Fujitsu A64FX | Fugaku (RIKEN), Ookami (Stony Brook University) | `a64fx` | `512` |
-| Arm Neoverse V1 | AWS Graviton3/3E | `neoverse-v1` | `256` |
-| Arm Neoverse V2 | AWS Graviton4, Google Axion, NVIDIA Grace | `neoverse-v2` | `128` |
-| Arm Neoverse V3 | NVIDIA Thor | `neoverse-v3` | `128` |
-| Arm Neoverse N2 | Alibaba Yitian 710, Azure Cobalt 100 | `neoverse-n2` | `128` |
+| Microarchitecture (processor) | `SVENTT_TARGET_CPU` | `SVENTT_SVE_VECTOR_BITS` |
+| -- | -- | -- |
+| Arm Neoverse N2 (Alibaba Yitian 710, Microsoft Azure Cobalt 100) | `neoverse-n2` | `128` |
+| Arm Neoverse N3 (Google Axion N4A) | `neoverse-n3` | `128` |
+| Arm Neoverse V1 (AWS Graviton3/3E, SiPearl Rhea1) | `neoverse-v1` | `256` |
+| Arm Neoverse V2 (AWS Graviton4, Google Axion C4A, NVIDIA Grace) | `neoverse-v2` | `128` |
+| Arm Neoverse V3 (Arm AGI CPU, AWS Graviton5, Microsoft Azure Cobalt 200) | `neoverse-v3` | `128` |
+| Fujitsu A64FX | `a64fx` | `512` |
+| FUJITSU-MONAKA | `fujitsu-monaka` | `256` |
+| HiSilicon HIP12 (Huawei Kunpeng 950) | `hip12` | `256` |
+| NVIDIA Olympus (NVIDIA Vera CPU) | `olympus` | `128` |
 
-You can specify these options on build configuration.
+(Note: Processors such as Apple M4, M5, and M6 implement Streaming SVE mode,
+which this library does not currently support.)
+
 For example, to build and run the tests and benchmarks for the Fujitsu A64FX
 processor, run the following commands:
 
 ```console
-$ cmake . -D CMAKE_CXX_FLAGS='-msve-vector-bits=512 -mcpu=a64fx -mtune=a64fx -Ofast'
+$ cmake . -D SVENTT_TARGET_CPU=a64fx -D SVENTT_SVE_VECTOR_BITS=512
+$ cmake --build .
+$ cmake --build . --target test
+```
+
+When the host CPU cannot execute binaries built for the target configuration
+(e.g., when SVE is unsupported, the SVE vector length differs from the target,
+or the build is cross-compiled), set `CMAKE_CROSSCOMPILING_EMULATOR` to run
+tests and benchmarks through an emulator.
+For example, to run 128-bit SVE tests with QEMU:
+
+```console
+$ cmake . \
+    -D SVENTT_TARGET_CPU=neoverse-v2 \
+    -D SVENTT_SVE_VECTOR_BITS=128 \
+    -D CMAKE_CROSSCOMPILING_EMULATOR='qemu-aarch64;-cpu;max,sve128=on'
 $ cmake --build .
 $ cmake --build . --target test
 ```
