@@ -24,7 +24,7 @@
 
 static sventt::PageMemory<std::uint64_t>
 allocate_buffer(const std::uint64_t m, const std::uint64_t num_buffers) {
-  const bool allocate_huge_pages = (m >= (std::uint64_t{1} << 18)) && 0;
+  constexpr bool allocate_huge_pages{false};
   const std::uint64_t page_size =
       allocate_huge_pages ? (std::uint64_t{1} << 21) : (std::uint64_t{1} << 16);
   sventt::PageMemory<std::uint64_t> buffer{m * num_buffers,
