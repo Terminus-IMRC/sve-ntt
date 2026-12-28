@@ -1,8 +1,9 @@
 # [`sve-ntt`](https://github.com/Terminus-IMRC/sve-ntt)
 
 This repository provides a multi-threaded implementation of the **number
-theoretic transform (NTT)** using the **Arm Scalable Vector Extension (SVE)**
-and **x86-64 AVX2/AVX-512** instruction sets.
+theoretic transform (NTT)** using the **Arm Scalable Vector Extension (SVE)**,
+**Arm Advanced SIMD (ASIMD/NEON)**, and **x86-64 AVX2/AVX-512** instruction
+sets.
 
 This library is designed to be flexible and efficient, implementing iterative,
 recursive, six-step, and blocked six-step NTT algorithms.
@@ -121,6 +122,10 @@ covers all the vector lengths implemented by currently available processors.
 
 The target microarchitecture and vector length are configured through the CMake
 cache variables `SVENTT_TARGET_CPU` and `SVENTT_SVE_VECTOR_BITS`.
+The ASIMD backend is enabled automatically when the target supports ASIMD and
+does not require `SVENTT_SVE_VECTOR_BITS`; for example, an ASIMD-only build can
+use a target without SVE such as `cortex-a72`. SVE and ASIMD can be used
+together on targets that support both.
 The example combinations of these values are as follows:
 
 | Microarchitecture (processor) | `SVENTT_TARGET_CPU` | `SVENTT_SVE_VECTOR_BITS` |
