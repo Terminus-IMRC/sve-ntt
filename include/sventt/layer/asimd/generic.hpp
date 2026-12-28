@@ -158,9 +158,11 @@ public:
     decltype(buffer) &get(void) { return buffer; }
 
     void touch_pages_cyclically(void) {
-      const std::uint64_t page_size{(m >= (std::uint64_t{1} << 18))
-                                        ? (std::uint64_t{1} << 21)
-                                        : (std::uint64_t{1} << 16)};
+      if (m < (std::uint64_t{1} << 18)) {
+        return;
+      }
+
+      constexpr std::uint64_t page_size{std::uint64_t{1} << 21};
 
 /* TODO: Take the number of NUMA domains as an argument. */
 #pragma omp parallel
