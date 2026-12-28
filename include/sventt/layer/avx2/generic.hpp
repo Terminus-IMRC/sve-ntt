@@ -46,32 +46,21 @@ public:
 
   class buffer_type {
 
-    PageMemory<std::uint64_t> buffer{
+    static constexpr std::uint64_t length{
         transpose_in_place
             ? 0
             : ((inner_kernel_type::get_m() + buffer_padding_elements) *
                    (m / inner_kernel_type::get_m()) -
-               buffer_padding_elements),
-        m >= (std::uint64_t{1} << 18)};
+               buffer_padding_elements)};
+
+    std::unique_ptr<std::uint64_t[]> buffer{
+        std::make_unique_for_overwrite<std::uint64_t[]>(length)};
 
   public:
-    decltype(buffer) &get(void) { return buffer; }
+    std::uint64_t *get(void) { return buffer.get(); }
 
-    void touch_pages_cyclically(void) {
-      const std::uint64_t page_size{(m >= (std::uint64_t{1} << 18))
-                                        ? (std::uint64_t{1} << 21)
-                                        : (std::uint64_t{1} << 16)};
-
-/* TODO: Take the number of NUMA domains as an argument. */
-#pragma omp parallel
-      {
-        sventt::touch_pages_cyclically(
-            buffer.data(),
-            sizeof(typename decltype(buffer)::value_type) * buffer.size(),
-            page_size, 4, 12, omp_get_thread_num() / 12,
-            omp_get_thread_num() % 12);
-      }
-    }
+    /* Pages are faulted in by the threads that use them. */
+    void touch_pages_cyclically(void) {}
   };
 
   template <class vector_type> static void prepare_forward(vector_type &aux) {
@@ -129,7 +118,7 @@ public:
       aux_arg += aux_size;
     }
 
-    auto &buffer{buffer_arg.get()};
+    std::uint64_t *const buffer{buffer_arg.get()};
 
     if constexpr (transpose_in_place) {
       if (src == dst) {
@@ -139,7 +128,7 @@ public:
                                       m / inner_m);
       }
     } else {
-      transposition_type::transpose(&buffer[0], src, inner_m, m / inner_m,
+      transposition_type::transpose(buffer, src, inner_m, m / inner_m,
                                     inner_m + buffer_padding_elements,
                                     m / inner_m);
     }
@@ -152,14 +141,14 @@ public:
         inner_kernel_type::compute_forward(&dst[inner_m * i], aux);
       } else {
         inner_kernel_type::compute_forward(
-            &buffer[(inner_m + buffer_padding_elements) * i], aux);
+            buffer + (inner_m + buffer_padding_elements) * i, aux);
       }
     }
 
     if constexpr (transpose_in_place) {
       transposition_type::transpose(dst, inner_m);
     } else {
-      transposition_type::transpose(dst, &buffer[0], m / inner_m, inner_m,
+      transposition_type::transpose(dst, buffer, m / inner_m, inner_m,
                                     m / inner_m,
                                     inner_m + buffer_padding_elements);
     }
@@ -404,7 +393,7 @@ public:
       aux_arg += aux_size;
     }
 
-    auto &buffer{buffer_arg.get()};
+    std::uint64_t *const buffer{buffer_arg.get()};
 
     if constexpr (transpose_in_place) {
       if (src == dst) {
@@ -414,7 +403,7 @@ public:
                                       m / inner_m);
       }
     } else {
-      transposition_type::transpose(&buffer[0], src, inner_m, m / inner_m,
+      transposition_type::transpose(buffer, src, inner_m, m / inner_m,
                                     inner_m + buffer_padding_elements,
                                     m / inner_m);
     }
@@ -427,14 +416,14 @@ public:
         inner_kernel_type::compute_inverse(&dst[inner_m * i], aux);
       } else {
         inner_kernel_type::compute_inverse(
-            &buffer[(inner_m + buffer_padding_elements) * i], aux);
+            buffer + (inner_m + buffer_padding_elements) * i, aux);
       }
     }
 
     if constexpr (transpose_in_place) {
       transposition_type::transpose(dst, inner_m);
     } else {
-      transposition_type::transpose(dst, &buffer[0], m / inner_m, inner_m,
+      transposition_type::transpose(dst, buffer, m / inner_m, inner_m,
                                     m / inner_m,
                                     inner_m + buffer_padding_elements);
     }
