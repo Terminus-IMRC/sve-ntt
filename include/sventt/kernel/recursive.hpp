@@ -10,6 +10,8 @@
 #include <type_traits>
 #include <utility>
 
+#include "sventt/vector.hpp"
+
 namespace sventt {
 
 template <class modulus_type_, std::uint64_t m, class layer_type_,

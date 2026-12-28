@@ -14,7 +14,10 @@
 
 #include <arm_sve.h>
 
+#include <omp.h>
+
 #include "sventt/common/sve.hpp"
+#include "sventt/utility.hpp"
 #include "sventt/vector.hpp"
 
 namespace sventt {

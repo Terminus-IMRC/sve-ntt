@@ -10,6 +10,7 @@
 #include <arm_sve.h>
 
 #include "sventt/common/sve.hpp"
+#include "sventt/transposition/sve/common.hpp"
 
 namespace sventt {
 
