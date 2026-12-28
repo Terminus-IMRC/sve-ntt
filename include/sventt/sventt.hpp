@@ -47,6 +47,25 @@
 
 #endif
 
+#if defined(__AVX2__)
+
+#include "sventt/common/avx2.hpp"
+
+#include "sventt/transposition/avx2/common.hpp"
+#include "sventt/transposition/avx2/in-register.hpp"
+
+#include "sventt/modmul/avx2/fixed-point-64.hpp"
+#include "sventt/modmul/avx2/p-adic-64.hpp"
+#include "sventt/modmul/avx2/p-adic-interleave-64.hpp"
+
+#include "sventt/layer/avx2/blocked-generic.hpp"
+#include "sventt/layer/avx2/generic.hpp"
+#include "sventt/layer/avx2/radix-eight.hpp"
+#include "sventt/layer/avx2/radix-four.hpp"
+#include "sventt/layer/avx2/radix-two.hpp"
+
+#endif
+
 #if defined(__AVX512F__)
 
 #include "sventt/common/avx512.hpp"
