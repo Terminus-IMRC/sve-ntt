@@ -36,21 +36,21 @@ target_link_libraries(bench-transpose ${SVENTT_LINK_LIBRARIES} benchmark::benchm
 add_test(NAME bench-transpose COMMAND bench-transpose)
 
 set(ntt_test_list
-    # iterative-scalar-radix2-two5
-    # iterative-scalar-radix2-two10
-    # iterative-scalar-radix4-two10
-    # iterative-scalar-radix24-two11
-    # iterative-scalar-radix8-two12
-    # iterative-scalar-radix248-two13
-    # recursive-scalar-radix2-two5
-    # recursive-scalar-radix24-two11
-    # recursive-scalar-radix248-two13
-    # recursive-scalar-fourstep-two13
-    iterative-sve-radix2-two10
-    iterative-sve-radix4-two12
-    iterative-sve-radix8-two12
-    recursive-sve-radix248-two13
-    recursive-sve-fourstep-two13)
+  iterative-scalar-radix2-two5
+  iterative-scalar-radix2-two10
+  iterative-scalar-radix4-two10
+  iterative-scalar-radix24-two11
+  iterative-scalar-radix8-two12
+  iterative-scalar-radix248-two13
+  recursive-scalar-radix2-two5
+  recursive-scalar-radix24-two11
+  recursive-scalar-radix248-two13
+  recursive-scalar-fourstep-two13
+  iterative-sve-radix2-two10
+  iterative-sve-radix4-two12
+  iterative-sve-radix8-two12
+  recursive-sve-radix248-two13
+  recursive-sve-fourstep-two13)
 foreach(ntt_test IN LISTS ntt_test_list)
   add_executable(test-ntt-${ntt_test} bench-ntt.cpp)
   target_compile_definitions(

@@ -9,6 +9,9 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "sventt/utility.hpp"
+#include "sventt/vector.hpp"
+
 namespace sventt {
 
 template <class modmul_type_, std::uint64_t m, class inner_kernel_type_>
@@ -27,7 +30,13 @@ public:
     return inner_kernel_type::get_m();
   }
 
-  static void prepare_forward(AuxiliaryVector &aux) {
+  class buffer_type {
+
+  public:
+    void touch_pages_cyclically(void) {}
+  };
+
+  template <class vector_type> static void prepare_forward(vector_type &aux) {
     inner_kernel_type::prepare_forward(aux);
 
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
@@ -40,7 +49,8 @@ public:
 
   static void compute_forward_without_twiddle(std::uint64_t *const dst,
                                               const std::uint64_t *const src,
-                                              const std::byte *&aux) {
+                                              const std::byte *&aux,
+                                              buffer_type &) {
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
 
     const std::byte *const aux_orig{aux};
@@ -61,8 +71,9 @@ public:
   }
 
   static void compute_forward_without_twiddle(std::uint64_t *const dst,
-                                              const std::byte *&aux) {
-    compute_forward_without_twiddle(dst, dst, aux);
+                                              const std::byte *&aux,
+                                              buffer_type &buffer) {
+    compute_forward_without_twiddle(dst, dst, aux, buffer);
   }
 
   static void twiddle_rows_forward(std::uint64_t *const dst,
@@ -102,7 +113,8 @@ public:
                               const std::uint64_t *const src,
                               const std::byte *&aux) {
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
-    compute_forward_without_twiddle(dst, src, aux);
+    buffer_type buffer;
+    compute_forward_without_twiddle(dst, src, aux, buffer);
     twiddle_rows_forward(dst, aux, 0, inner_m, m / inner_m);
   }
 
@@ -110,7 +122,7 @@ public:
     compute_forward(dst, dst, aux);
   }
 
-  static void prepare_inverse(AuxiliaryVector &aux) {
+  template <class vector_type> static void prepare_inverse(vector_type &aux) {
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
     constexpr std::uint64_t omega_m{modulus_type::get_root_inverse(m)};
     for (std::uint64_t j{}; j < inner_m; ++j) {
@@ -156,7 +168,8 @@ public:
 
   static void compute_inverse_without_twiddle(std::uint64_t *const dst,
                                               const std::uint64_t *const src,
-                                              const std::byte *&aux) {
+                                              const std::byte *&aux,
+                                              buffer_type &) {
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
 
     aux += 8 * inner_m;
@@ -175,16 +188,18 @@ public:
   }
 
   static void compute_inverse_without_twiddle(std::uint64_t *const dst,
-                                              const std::byte *&aux) {
-    compute_inverse_without_twiddle(dst, dst, aux);
+                                              const std::byte *&aux,
+                                              buffer_type &buffer) {
+    compute_inverse_without_twiddle(dst, dst, aux, buffer);
   }
 
   static void compute_inverse(std::uint64_t *const dst,
                               const std::uint64_t *const src,
                               const std::byte *&aux) {
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
+    buffer_type buffer;
     twiddle_rows_inverse(dst, src, aux, 0, inner_m, m / inner_m, m / inner_m);
-    compute_inverse_without_twiddle(dst, aux);
+    compute_inverse_without_twiddle(dst, aux, buffer);
   }
 
   static void compute_inverse(std::uint64_t *const dst, const std::byte *&aux) {

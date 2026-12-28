@@ -21,6 +21,6 @@ using inner_kernel_type = sventt::IterativeNTT<
 using kernel_type = sventt::RecursiveNTT<
     modulus_type, m,
     sventt::RadixTwoScalarLayer<sventt::FixedPoint64Scalar<modulus_type>, m, m>,
-    inner_kernel_type>;
+    inner_kernel_type, false>;
 
 const std::string name{"recursive, scalar, radix-2"};
