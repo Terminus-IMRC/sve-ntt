@@ -141,9 +141,36 @@ public:
       aux_arg += aux_size;
     }
 
-    std::uint64_t *const buffer{buffer_arg.get(omp_get_thread_num())};
-
     const std::byte *const aux_orig{aux};
+    if constexpr (m / inner_m == block_rows) {
+      if (omp_get_num_threads() > 1) {
+        std::uint64_t *const buffer{buffer_arg.get(0)};
+
+#pragma omp single
+        {
+          transposition_type::transpose(buffer, src, inner_m, block_rows,
+                                        inner_m + block_padding_elements,
+                                        m / inner_m);
+        }
+
+#pragma omp for
+        for (std::uint64_t ii = 0; ii < block_rows; ++ii) {
+          const std::byte *aux_thread{aux_orig};
+          inner_kernel_type::compute_forward(
+              &buffer[(inner_m + block_padding_elements) * ii], aux_thread);
+        }
+
+#pragma omp single
+        {
+          transposition_type::transpose(dst, buffer, block_rows, inner_m,
+                                        m / inner_m,
+                                        inner_m + block_padding_elements);
+        }
+        return;
+      }
+    }
+
+    std::uint64_t *const buffer{buffer_arg.get(omp_get_thread_num())};
 #pragma omp for
     for (std::uint64_t i = 0; i < m / inner_m; i += block_rows) {
       transposition_type::transpose(buffer, &src[i], inner_m, block_rows,
@@ -247,9 +274,36 @@ public:
       aux_arg += aux_size;
     }
 
-    std::uint64_t *const buffer{buffer_arg.get(omp_get_thread_num())};
-
     const std::byte *const aux_orig{aux};
+    if constexpr (m / inner_m == block_rows) {
+      if (omp_get_num_threads() > 1) {
+        std::uint64_t *const buffer{buffer_arg.get(0)};
+
+#pragma omp single
+        {
+          transposition_type::transpose(buffer, src, inner_m, block_rows,
+                                        inner_m + block_padding_elements,
+                                        m / inner_m);
+        }
+
+#pragma omp for
+        for (std::uint64_t ii = 0; ii < block_rows; ++ii) {
+          const std::byte *aux_thread{aux_orig};
+          inner_kernel_type::compute_inverse(
+              &buffer[(inner_m + block_padding_elements) * ii], aux_thread);
+        }
+
+#pragma omp single
+        {
+          transposition_type::transpose(dst, buffer, block_rows, inner_m,
+                                        m / inner_m,
+                                        inner_m + block_padding_elements);
+        }
+        return;
+      }
+    }
+
+    std::uint64_t *const buffer{buffer_arg.get(omp_get_thread_num())};
 #pragma omp for
     for (std::uint64_t i = 0; i < m / inner_m; i += block_rows) {
       transposition_type::transpose(buffer, &src[i], inner_m, block_rows,
