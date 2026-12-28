@@ -70,8 +70,12 @@ public:
        */
       length_aligned =
           (length % 512 == 0) ? length : length + 512 - length % 512;
-      num_buffers = static_cast<std::uint64_t>(
-          std::max(omp_get_max_threads(), omp_get_num_threads()));
+      if constexpr (m / inner_m == block_rows) {
+        num_buffers = 1;
+      } else {
+        num_buffers = static_cast<std::uint64_t>(
+            std::max(omp_get_max_threads(), omp_get_num_threads()));
+      }
       allocate_huge_pages =
           length_aligned * num_buffers >= (std::uint64_t{1} << 18);
 
