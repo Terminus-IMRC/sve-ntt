@@ -39,7 +39,9 @@ public:
         for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0;
+
             x0 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j], offset);
+
             svst1(ptrue, &dst[ld_dst * j + i + ii], x0);
           }
         }
@@ -50,10 +52,12 @@ public:
         for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0, x1;
+
             x0 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + 0],
                                     offset);
             x1 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + 1],
                                     offset);
+
             svst1(ptrue, &dst[ld_dst * (j + 0) + i + ii], x0);
             svst1(ptrue, &dst[ld_dst * (j + 1) + i + ii], x1);
           }
@@ -65,6 +69,7 @@ public:
         for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0, x1, x2, x3;
+
             x0 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + 0],
                                     offset);
             x1 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + 1],
@@ -73,6 +78,7 @@ public:
                                     offset);
             x3 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + 3],
                                     offset);
+
             svst1(ptrue, &dst[ld_dst * (j + 0) + i + ii], x0);
             svst1(ptrue, &dst[ld_dst * (j + 1) + i + ii], x1);
             svst1(ptrue, &dst[ld_dst * (j + 2) + i + ii], x2);
@@ -86,6 +92,7 @@ public:
         for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
+
             x0 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + 0],
                                     offset);
             x1 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + 1],
@@ -102,6 +109,7 @@ public:
                                     offset);
             x7 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + 7],
                                     offset);
+
             svst1(ptrue, &dst[ld_dst * (j + 0) + i + ii], x0);
             svst1(ptrue, &dst[ld_dst * (j + 1) + i + ii], x1);
             svst1(ptrue, &dst[ld_dst * (j + 2) + i + ii], x2);
@@ -120,6 +128,7 @@ public:
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, xa, xb, xc, xd,
                 xe, xf;
+
             x0 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + 0],
                                     offset);
             x1 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + 1],
@@ -152,6 +161,7 @@ public:
                                     offset);
             xf = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + 15],
                                     offset);
+
             svst1(ptrue, &dst[ld_dst * (j + 0) + i + ii], x0);
             svst1(ptrue, &dst[ld_dst * (j + 1) + i + ii], x1);
             svst1(ptrue, &dst[ld_dst * (j + 2) + i + ii], x2);
@@ -179,6 +189,7 @@ public:
             svuint64_t x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, xa, xb, xc, xd,
                 xe, xf, xg, xh, xi, xj, xk, xl, xm, xn, xo, xp, xq, xr, xs, xt,
                 xu, xv;
+
             x0 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + 0],
                                     offset);
             x1 = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + 1],
@@ -243,6 +254,7 @@ public:
                                     offset);
             xv = svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + 31],
                                     offset);
+
             svst1(ptrue, &dst[ld_dst * (j + 0) + i + ii], x0);
             svst1(ptrue, &dst[ld_dst * (j + 1) + i + ii], x1);
             svst1(ptrue, &dst[ld_dst * (j + 2) + i + ii], x2);
