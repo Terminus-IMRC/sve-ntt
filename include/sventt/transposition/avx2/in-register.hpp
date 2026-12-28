@@ -29,10 +29,10 @@ public:
           "Block dimensions are not divisible by AVX2 vector length"};
     }
 
-    for (std::uint64_t i{}; i < src_rows; i += block_rows) {
-      for (std::uint64_t j{}; j < src_cols; j += block_cols) {
-        for (std::uint64_t ii{}; ii < block_rows; ii += avx2::cntd) {
-          for (std::uint64_t jj{}; jj < block_cols; jj += avx2::cntd) {
+    for (std::uint64_t j{}; j < src_cols; j += block_cols) {
+      for (std::uint64_t i{}; i < src_rows; i += block_rows) {
+        for (std::uint64_t jj{}; jj < block_cols; jj += avx2::cntd) {
+          for (std::uint64_t ii{}; ii < block_rows; ii += avx2::cntd) {
             __m256i x0, x1, x2, x3;
 
             x0 = avx2::load(&src[ld_src * (i + ii + 0) + j + jj]);
@@ -78,10 +78,10 @@ public:
     }
 
 #pragma omp for collapse(2)
-    for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
-      for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
-        for (std::uint64_t ii = 0; ii < block_rows; ii += avx2::cntd) {
-          for (std::uint64_t jj = 0; jj < block_cols; jj += avx2::cntd) {
+    for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
+      for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
+        for (std::uint64_t jj = 0; jj < block_cols; jj += avx2::cntd) {
+          for (std::uint64_t ii = 0; ii < block_rows; ii += avx2::cntd) {
             __m256i x0, x1, x2, x3;
 
             x0 = avx2::load(&src[ld_src * (i + ii + 0) + j + jj]);
