@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include <arm_neon.h>
@@ -52,6 +53,11 @@ public:
     bool allocate_huge_pages{};
     PageMemory<std::uint64_t> buffer;
 
+    static std::vector<PageMemory<std::uint64_t>> &cache(void) {
+      static thread_local std::vector<PageMemory<std::uint64_t>> buffers;
+      return buffers;
+    }
+
   public:
     buffer_type(void) {
       constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
@@ -68,8 +74,21 @@ public:
           std::max(omp_get_max_threads(), omp_get_num_threads()));
       allocate_huge_pages =
           length_aligned * num_buffers >= (std::uint64_t{1} << 18);
-      buffer.reset(length_aligned * num_buffers, allocate_huge_pages);
+
+      const std::uint64_t total{length_aligned * num_buffers};
+      auto &pool{cache()};
+      if (!pool.empty() && pool.back().size() == total) {
+        buffer = std::move(pool.back());
+        pool.pop_back();
+      } else {
+        if (pool.capacity() == 0) {
+          pool.reserve(4);
+        }
+        buffer.reset(total, allocate_huge_pages);
+      }
     }
+
+    ~buffer_type(void) { cache().push_back(std::move(buffer)); }
 
     std::uint64_t *get(const std::uint64_t thread_num) {
       return &buffer[length_aligned * thread_num];
