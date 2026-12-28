@@ -96,8 +96,7 @@ public:
   static __m256i multiply_normalize(const __m256i a, const __m256i b,
                                     const __m256i bp) noexcept {
     const __m256i c{multiply(a, b, bp)};
-    const __m256i Nvec{avx2::set1(N)};
-    return avx2::min_epu64(c, _mm256_sub_epi64(c, Nvec));
+    return avx2::modular::reduce_once<N>(c);
   }
 
   static void butterfly_forward(__m256i &x0, __m256i &x1) noexcept {

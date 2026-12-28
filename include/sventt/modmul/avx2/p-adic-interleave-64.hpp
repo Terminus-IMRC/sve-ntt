@@ -76,13 +76,12 @@ public:
                          a0b1),
         avx2::mul_epu32(a0b0, N1))};
     if constexpr (std::bit_width(N) >= 63) {
-      c = avx2::min_epu64(c, _mm256_sub_epi64(c, Nvec));
+      c = avx2::modular::reduce_once<N>(c);
     }
     c = _mm256_add_epi64(c, a1b0);
     c = _mm256_add_epi64(_mm256_add_epi64(_mm256_srli_epi64(c, 32), Nvec),
                          _mm256_sub_epi64(a1b1, avx2::mul_epu32(c, N1)));
-    c = avx2::min_epu64(c, _mm256_sub_epi64(c, Nvec));
-    return c;
+    return avx2::modular::reduce_once<N>(c);
   }
 
   static __m256i multiply(const __m256i a, const __m256i b,
