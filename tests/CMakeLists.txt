@@ -5,6 +5,10 @@ endif()
 find_package(GTest REQUIRED)
 find_package(benchmark REQUIRED)
 
+# Discover GoogleTest cases when running tests rather than at build time so
+# that cross-target/emulated binaries are not executed during the build.
+set(CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE PRE_TEST)
+
 # Not using FindOpenMP.cmake to support static linking.
 set(SVENTT_CXX_FLAGS -fopenmp)
 set(SVENTT_LINK_LIBRARIES Boost::boost -fopenmp)
