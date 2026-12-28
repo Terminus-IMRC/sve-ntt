@@ -2,7 +2,7 @@
 
 This repository provides a multi-threaded implementation of the **number
 theoretic transform (NTT)** using the **Arm Scalable Vector Extension (SVE)**
-instruction set.
+and **x86-64 AVX-512** instruction sets.
 
 This library is designed to be flexible and efficient, implementing iterative,
 recursive, six-step, and blocked six-step NTT algorithms.
@@ -158,6 +158,19 @@ $ cmake . \
     -D SVENTT_TARGET_CPU=neoverse-v2 \
     -D SVENTT_SVE_VECTOR_BITS=128 \
     -D CMAKE_CROSSCOMPILING_EMULATOR='qemu-aarch64;-cpu;max,sve128=on'
+$ cmake --build .
+$ cmake --build . --target test
+```
+
+
+## AVX-512
+
+On x86-64, CMake uses `SVENTT_TARGET_CPU` for the target microarchitecture
+(e.g., `sapphirerapids`) and does not require `SVENTT_SVE_VECTOR_BITS`.
+The AVX-512 backend currently provides integer modular multiplication.
+
+```console
+$ cmake . -D SVENTT_TARGET_CPU=sapphirerapids
 $ cmake --build .
 $ cmake --build . --target test
 ```
