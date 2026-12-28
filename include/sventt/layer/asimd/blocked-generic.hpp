@@ -106,7 +106,8 @@ public:
       constexpr std::uint64_t page_elements{std::uint64_t{1} << 18};
 #pragma omp parallel
       {
-        const std::uint64_t num_threads{omp_get_num_threads()};
+        const std::uint64_t num_threads{
+            static_cast<std::uint64_t>(omp_get_num_threads())};
         for (std::uint64_t i = omp_get_thread_num(); i < num_buffers;
              i += num_threads) {
           for (std::uint64_t j{}; j < length_aligned; j += page_elements) {
