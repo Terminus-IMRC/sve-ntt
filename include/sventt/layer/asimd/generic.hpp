@@ -34,6 +34,106 @@ public:
   using modulus_type = modmul_type::modulus_type;
   using inner_kernel_type = inner_kernel_type_;
 
+private:
+  template <class vector_type>
+  static void append_twiddle_table(vector_type &aux,
+                                   const std::uint64_t omega_m) {
+    constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
+    constexpr std::uint64_t len{m / inner_m};
+    constexpr std::uint64_t unity{modmul_type::to_montgomery(1)};
+
+    for (std::uint64_t j{}; j < inner_m; ++j) {
+      const std::uint64_t omega_j{modulus_type::power(
+          omega_m, bitreverse(j) >> (65 - std::bit_width(inner_m)))};
+      const std::uint64_t omega_j_mont{modmul_type::to_montgomery(omega_j)};
+      const std::uint64_t omega_j_sq{modulus_type::power(omega_j, cntd)};
+      const std::uint64_t omega_j_sq_mont{
+          modmul_type::to_montgomery(omega_j_sq)};
+      const uint64x2_t factor{asimd::set1(omega_j_sq_mont)};
+      const uint64x2_t factor_precomp{modmul_type::precompute(factor)};
+
+      uint64x2_t w{vdupq_n_u64(0)};
+      w = vsetq_lane_u64(unity, w, 0);
+      w = vsetq_lane_u64(omega_j_mont, w, 1);
+      for (std::uint64_t i{}; i < len; i += cntd) {
+        const uint64x2_t wp{modmul_type::precompute(w)};
+        aux.push_back(vgetq_lane_u64(w, 0));
+        aux.push_back(vgetq_lane_u64(w, 1));
+        aux.push_back(vgetq_lane_u64(wp, 0));
+        aux.push_back(vgetq_lane_u64(wp, 1));
+        w = modmul_type::multiply_normalize(w, factor, factor_precomp);
+      }
+    }
+  }
+
+  static void
+  twiddle_rows(std::uint64_t *const dst, const std::uint64_t *const src,
+               const std::uint64_t *const table, const std::uint64_t j_start,
+               const std::uint64_t j_end, const std::uint64_t stride_dst,
+               const std::uint64_t stride_src) {
+    constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
+    constexpr std::uint64_t len{m / inner_m};
+
+    for (std::uint64_t j{j_start}; j < j_end; ++j) {
+      const std::uint64_t *const row{table + j * (2 * len)};
+
+      if constexpr (twiddle_unroll_count == 1) {
+        for (std::uint64_t i{}; i < len; i += cntd) {
+          const uint64x2_t w{asimd::load(row + 2 * i)};
+          const uint64x2_t wp{asimd::load(row + 2 * i + 2)};
+          uint64x2_t t{asimd::load(&src[stride_src * j + i])};
+
+          t = modmul_type::multiply_normalize(t, w, wp);
+
+          asimd::store(&dst[stride_dst * j + i], t);
+        }
+      } else if constexpr (twiddle_unroll_count == 2) {
+        for (std::uint64_t i{}; i < len; i += cntd * 2) {
+          const uint64x2_t w0{asimd::load(row + 2 * i)};
+          const uint64x2_t wp0{asimd::load(row + 2 * i + 2)};
+          const uint64x2_t w1{asimd::load(row + 2 * i + 4)};
+          const uint64x2_t wp1{asimd::load(row + 2 * i + 6)};
+          uint64x2_t t0{asimd::load(&src[stride_src * j + i])};
+          uint64x2_t t1{asimd::load(&src[stride_src * j + i + cntd])};
+
+          t0 = modmul_type::multiply_normalize(t0, w0, wp0);
+          t1 = modmul_type::multiply_normalize(t1, w1, wp1);
+
+          asimd::store(&dst[stride_dst * j + i], t0);
+          asimd::store(&dst[stride_dst * j + i + cntd], t1);
+        }
+      } else if constexpr (twiddle_unroll_count == 4) {
+        for (std::uint64_t i{}; i < len; i += cntd * 4) {
+          const uint64x2_t w0{asimd::load(row + 2 * i)};
+          const uint64x2_t wp0{asimd::load(row + 2 * i + 2)};
+          const uint64x2_t w1{asimd::load(row + 2 * i + 4)};
+          const uint64x2_t wp1{asimd::load(row + 2 * i + 6)};
+          const uint64x2_t w2{asimd::load(row + 2 * i + 8)};
+          const uint64x2_t wp2{asimd::load(row + 2 * i + 10)};
+          const uint64x2_t w3{asimd::load(row + 2 * i + 12)};
+          const uint64x2_t wp3{asimd::load(row + 2 * i + 14)};
+          uint64x2_t t0{asimd::load(&src[stride_src * j + i])};
+          uint64x2_t t1{asimd::load(&src[stride_src * j + i + cntd])};
+          uint64x2_t t2{asimd::load(&src[stride_src * j + i + cntd * 2])};
+          uint64x2_t t3{asimd::load(&src[stride_src * j + i + cntd * 3])};
+
+          t0 = modmul_type::multiply_normalize(t0, w0, wp0);
+          t1 = modmul_type::multiply_normalize(t1, w1, wp1);
+          t2 = modmul_type::multiply_normalize(t2, w2, wp2);
+          t3 = modmul_type::multiply_normalize(t3, w3, wp3);
+
+          asimd::store(&dst[stride_dst * j + i], t0);
+          asimd::store(&dst[stride_dst * j + i + cntd], t1);
+          asimd::store(&dst[stride_dst * j + i + cntd * 2], t2);
+          asimd::store(&dst[stride_dst * j + i + cntd * 3], t3);
+        }
+      } else {
+        throw std::invalid_argument{"Unsupported twiddle unroll count"};
+      }
+    }
+  }
+
+public:
   static_assert(m % inner_kernel_type::get_m() == 0);
   static_assert(!transpose_in_place ||
                 m / inner_kernel_type::get_m() == inner_kernel_type::get_m());
@@ -75,22 +175,6 @@ public:
   };
 
   template <class vector_type> static void prepare_forward(vector_type &aux) {
-    const auto precompute{
-        [&aux](const std::uint64_t num_elements, std::uint64_t &omega,
-               const std::uint64_t factor, const bool precompute_precompute) {
-          std::vector<std::uint64_t> v;
-          for (std::uint64_t i{}; i < num_elements; ++i) {
-            v.push_back(modmul_type::to_montgomery(omega));
-            aux.push_back(v.back());
-            omega = modulus_type::multiply(omega, factor);
-          }
-          if (precompute_precompute) {
-            for (std::uint64_t i{}; i < num_elements; ++i) {
-              aux.push_back(modmul_type::precompute(v.at(i)));
-            }
-          }
-        }};
-
     /* aux size, to be corrected later */
     aux.template push_back<std::uint64_t>({});
     const typename vector_type::size_type aux_pos_after_size{aux.size()};
@@ -98,16 +182,10 @@ public:
     inner_kernel_type::prepare_forward(aux);
 
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
-    constexpr std::uint64_t omega_m{modulus_type::get_root_forward(m)};
-    for (std::uint64_t j{}; j < inner_m; ++j) {
-      const std::uint64_t omega_j{modulus_type::power(
-          omega_m, bitreverse(j) >> (65 - std::bit_width(inner_m)))};
-      std::uint64_t omega_ij;
-      omega_ij = modulus_type::power(omega_j, cntd);
-      precompute(1, omega_ij, {}, false);
-      omega_ij = omega_j;
-      precompute(cntd - 1, omega_ij, omega_j, false);
+    if (m / inner_m % cntd != 0) {
+      throw std::invalid_argument{"ASIMD vector length is too large"};
     }
+    append_twiddle_table(aux, modulus_type::get_root_forward(m));
 
     aux.template reinterpret_at<std::uint64_t>(aux_pos_after_size -
                                                sizeof(std::uint64_t)) =
@@ -178,111 +256,9 @@ public:
                                    const std::uint64_t j_end,
                                    const std::uint64_t stride_dst,
                                    const std::uint64_t stride_src) {
-    constexpr std::uint64_t unity{modmul_type::to_montgomery(1)};
-    constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
-    const std::uint64_t *aux{reinterpret_cast<const std::uint64_t *>(aux_arg) -
-                             cntd * inner_m};
-
-    for (std::uint64_t j{j_start}; j < j_end; ++j) {
-      if constexpr (twiddle_unroll_count == 1) {
-        uint64x2_t omega_ij{asimd::load(&aux[cntd * j])};
-        const uint64x2_t omega_j_cntd{asimd::dup_lane0(omega_ij)};
-        const uint64x2_t omega_j_cntd_precomp{
-            modmul_type::precompute(omega_j_cntd)};
-        omega_ij = asimd::set_lane0(omega_ij, unity);
-
-        for (std::uint64_t i{}; i < m / inner_m; i += cntd) {
-          uint64x2_t t;
-
-          t = asimd::load(&src[stride_src * j + i]);
-
-          t = modmul_type::multiply_normalize(t, omega_ij);
-
-          asimd::store(&dst[stride_dst * j + i], t);
-
-          omega_ij = modmul_type::multiply_normalize(omega_ij, omega_j_cntd,
-                                                     omega_j_cntd_precomp);
-        }
-      } else if constexpr (twiddle_unroll_count == 2) {
-        uint64x2_t omega_ij_0, omega_ij_1;
-        uint64x2_t omega_j_cntd, omega_j_cntd_precomp;
-        omega_ij_0 = asimd::load(&aux[cntd * j]);
-        omega_j_cntd = asimd::dup_lane0(omega_ij_0);
-        omega_j_cntd_precomp = modmul_type::precompute(omega_j_cntd);
-        omega_ij_0 = asimd::set_lane0(omega_ij_0, unity);
-        omega_ij_1 = modmul_type::multiply_normalize(omega_ij_0, omega_j_cntd,
-                                                     omega_j_cntd_precomp);
-        omega_j_cntd = modmul_type::multiply_normalize(omega_ij_1, omega_j_cntd,
-                                                       omega_j_cntd_precomp);
-        omega_j_cntd = asimd::dup_lane0(omega_j_cntd);
-        omega_j_cntd_precomp = modmul_type::precompute(omega_j_cntd);
-
-        for (std::uint64_t i{}; i < m / inner_m; i += cntd * 2) {
-          uint64x2_t t0, t1;
-
-          t0 = asimd::load(&src[stride_src * j + i + cntd * 0]);
-          t1 = asimd::load(&src[stride_src * j + i + cntd * 1]);
-
-          t0 = modmul_type::multiply_normalize(t0, omega_ij_0);
-          t1 = modmul_type::multiply_normalize(t1, omega_ij_1);
-
-          asimd::store(&dst[stride_dst * j + i + cntd * 0], t0);
-          asimd::store(&dst[stride_dst * j + i + cntd * 1], t1);
-
-          omega_ij_0 = modmul_type::multiply_normalize(omega_ij_0, omega_j_cntd,
-                                                       omega_j_cntd_precomp);
-          omega_ij_1 = modmul_type::multiply_normalize(omega_ij_1, omega_j_cntd,
-                                                       omega_j_cntd_precomp);
-        }
-      } else if constexpr (twiddle_unroll_count == 4) {
-        uint64x2_t omega_ij_0, omega_ij_1, omega_ij_2, omega_ij_3;
-        uint64x2_t omega_j_cntd, omega_j_cntd_precomp;
-        omega_ij_0 = asimd::load(&aux[cntd * j]);
-        omega_j_cntd = asimd::dup_lane0(omega_ij_0);
-        omega_j_cntd_precomp = modmul_type::precompute(omega_j_cntd);
-        omega_ij_0 = asimd::set_lane0(omega_ij_0, unity);
-        omega_ij_1 = modmul_type::multiply_normalize(omega_ij_0, omega_j_cntd,
-                                                     omega_j_cntd_precomp);
-        omega_ij_2 = modmul_type::multiply_normalize(omega_ij_1, omega_j_cntd,
-                                                     omega_j_cntd_precomp);
-        omega_ij_3 = modmul_type::multiply_normalize(omega_ij_2, omega_j_cntd,
-                                                     omega_j_cntd_precomp);
-        omega_j_cntd = modmul_type::multiply_normalize(omega_ij_3, omega_j_cntd,
-                                                       omega_j_cntd_precomp);
-        omega_j_cntd = asimd::dup_lane0(omega_j_cntd);
-        omega_j_cntd_precomp = modmul_type::precompute(omega_j_cntd);
-
-        for (std::uint64_t i{}; i < m / inner_m; i += cntd * 4) {
-          uint64x2_t t0, t1, t2, t3;
-
-          t0 = asimd::load(&src[stride_src * j + i + cntd * 0]);
-          t1 = asimd::load(&src[stride_src * j + i + cntd * 1]);
-          t2 = asimd::load(&src[stride_src * j + i + cntd * 2]);
-          t3 = asimd::load(&src[stride_src * j + i + cntd * 3]);
-
-          t0 = modmul_type::multiply_normalize(t0, omega_ij_0);
-          t1 = modmul_type::multiply_normalize(t1, omega_ij_1);
-          t2 = modmul_type::multiply_normalize(t2, omega_ij_2);
-          t3 = modmul_type::multiply_normalize(t3, omega_ij_3);
-
-          asimd::store(&dst[stride_dst * j + i + cntd * 0], t0);
-          asimd::store(&dst[stride_dst * j + i + cntd * 1], t1);
-          asimd::store(&dst[stride_dst * j + i + cntd * 2], t2);
-          asimd::store(&dst[stride_dst * j + i + cntd * 3], t3);
-
-          omega_ij_0 = modmul_type::multiply_normalize(omega_ij_0, omega_j_cntd,
-                                                       omega_j_cntd_precomp);
-          omega_ij_1 = modmul_type::multiply_normalize(omega_ij_1, omega_j_cntd,
-                                                       omega_j_cntd_precomp);
-          omega_ij_2 = modmul_type::multiply_normalize(omega_ij_2, omega_j_cntd,
-                                                       omega_j_cntd_precomp);
-          omega_ij_3 = modmul_type::multiply_normalize(omega_ij_3, omega_j_cntd,
-                                                       omega_j_cntd_precomp);
-        }
-      } else {
-        throw std::invalid_argument{"Unsupported twiddle unroll count"};
-      }
-    }
+    const std::uint64_t *const table{
+        reinterpret_cast<const std::uint64_t *>(aux_arg) - 2 * m};
+    twiddle_rows(dst, src, table, j_start, j_end, stride_dst, stride_src);
   }
 
   static void twiddle_rows_forward(std::uint64_t *const dst,
@@ -307,36 +283,11 @@ public:
   }
 
   template <class vector_type> static void prepare_inverse(vector_type &aux) {
-    const auto precompute{
-        [&aux](const std::uint64_t num_elements, std::uint64_t &omega,
-               const std::uint64_t factor, const bool precompute_precompute) {
-          std::vector<std::uint64_t> v;
-          for (std::uint64_t i{}; i < num_elements; ++i) {
-            v.push_back(modmul_type::to_montgomery(omega));
-            aux.push_back(v.back());
-            omega = modulus_type::multiply(omega, factor);
-          }
-          if (precompute_precompute) {
-            for (std::uint64_t i{}; i < num_elements; ++i) {
-              aux.push_back(modmul_type::precompute(v.at(i)));
-            }
-          }
-        }};
-
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
-    constexpr std::uint64_t omega_m{modulus_type::get_root_inverse(m)};
     if (m / inner_m % cntd != 0) {
       throw std::invalid_argument{"ASIMD vector length is too large"};
     }
-    for (std::uint64_t j{}; j < inner_m; ++j) {
-      const std::uint64_t omega_j{modulus_type::power(
-          omega_m, bitreverse(j) >> (65 - std::bit_width(inner_m)))};
-      std::uint64_t omega_ij;
-      omega_ij = modulus_type::power(omega_j, cntd);
-      precompute(1, omega_ij, {}, false);
-      omega_ij = omega_j;
-      precompute(cntd - 1, omega_ij, omega_j, false);
-    }
+    append_twiddle_table(aux, modulus_type::get_root_inverse(m));
 
     /* aux size, to be corrected later */
     aux.template push_back<std::uint64_t>({});
@@ -356,30 +307,9 @@ public:
                                    const std::uint64_t j_end,
                                    const std::uint64_t stride_dst,
                                    const std::uint64_t stride_src) {
-    constexpr std::uint64_t unity{modmul_type::to_montgomery(1)};
-    constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
-    const std::uint64_t *aux{reinterpret_cast<const std::uint64_t *>(aux_arg)};
-
-    for (std::uint64_t j{j_start}; j < j_end; ++j) {
-      uint64x2_t omega_ij{asimd::load(&aux[cntd * j])};
-      const uint64x2_t omega_j_cntd{asimd::dup_lane0(omega_ij)};
-      const uint64x2_t omega_j_cntd_precomp{
-          modmul_type::precompute(omega_j_cntd)};
-      omega_ij = asimd::set_lane0(omega_ij, unity);
-
-      for (std::uint64_t i{}; i < m / inner_m; i += cntd) {
-        uint64x2_t t;
-
-        t = asimd::load(&src[stride_src * j + i]);
-
-        t = modmul_type::multiply_normalize(t, omega_ij);
-
-        asimd::store(&dst[stride_dst * j + i], t);
-
-        omega_ij = modmul_type::multiply_normalize(omega_ij, omega_j_cntd,
-                                                   omega_j_cntd_precomp);
-      }
-    }
+    const std::uint64_t *const table{
+        reinterpret_cast<const std::uint64_t *>(aux_arg)};
+    twiddle_rows(dst, src, table, j_start, j_end, stride_dst, stride_src);
   }
 
   static void twiddle_rows_inverse(std::uint64_t *const dst,
@@ -396,7 +326,7 @@ public:
                                               buffer_type &buffer_arg) {
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
 
-    aux_arg += 8 * cntd * inner_m;
+    aux_arg += 16 * m;
     const std::byte *aux;
     {
       const std::uint64_t aux_size{
