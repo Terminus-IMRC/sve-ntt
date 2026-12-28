@@ -34,37 +34,27 @@ public:
   }
 
   static constexpr std::uint64_t get_montgomery_inverse(void) {
-    if constexpr (0) {
-      std::uint64_t modulus_inverse{(modulus * 3) ^ 2}; /* 5 */
-      modulus_inverse *= 2 - modulus * modulus_inverse; /* 10 */
-      modulus_inverse *= 2 - modulus * modulus_inverse; /* 20 */
-      modulus_inverse *= 2 - modulus * modulus_inverse; /* 40 */
-      modulus_inverse *= 2 - modulus * modulus_inverse; /* 64 */
-      return modulus_inverse;
-    } else {
-      /*
-       * Another method obtained by reusing the product of modulus and its
-       * inverse in the above Newton-Raphson method, which can be seen as a
-       * variant of the Goldschmidt division algorithm.
-       * While the number of arithmetic operations keeps the same, it is more
-       * likely to be pipelined in exchange for an increased register usage.
-       */
-      std::uint64_t num, den, t;
-      num = (modulus * 3) ^ 2; /* 5 */
-      den = num * modulus;
-      t = 2 - den;
-      num *= t; /* 10 */
-      den *= t;
-      t = 2 - den;
-      num *= t; /* 20 */
-      den *= t;
-      t = 2 - den;
-      num *= t; /* 40 */
-      den *= t;
-      t = 2 - den;
-      num *= t; /* 64 */
-      return num;
-    }
+    /*
+     * A variant of the Newton-Raphson method that reuses the product of the
+     * modulus and its inverse, similar to the Goldschmidt division algorithm.
+     * It keeps the number of arithmetic operations the same while making
+     * pipelining more likely at the cost of increased register usage.
+     */
+    std::uint64_t num, den, t;
+    num = (modulus * 3) ^ 2; /* 5 */
+    den = num * modulus;
+    t = 2 - den;
+    num *= t; /* 10 */
+    den *= t;
+    t = 2 - den;
+    num *= t; /* 20 */
+    den *= t;
+    t = 2 - den;
+    num *= t; /* 40 */
+    den *= t;
+    t = 2 - den;
+    num *= t; /* 64 */
+    return num;
   }
 
   static constexpr std::uint64_t reduce(const std::uint64_t a) {
