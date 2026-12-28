@@ -157,6 +157,97 @@ public:
   }
 };
 
+template <class modulus_type_>
+class MontgomeryFriendlyPAdic64AVX2 : public PAdic64AVX2<modulus_type_> {
+
+  static constexpr std::uint64_t N{modulus_type_::get_modulus()};
+
+  static_assert((N & UINT64_C(0xffff'ffff)) == 1);
+  static_assert(std::bit_width(N) <= 63);
+
+public:
+  using modulus_type = modulus_type_;
+
+  static std::uint64_t precompute(const std::uint64_t b) noexcept { return b; }
+
+  template <bool do_correction = true>
+  static __m256i precompute(const __m256i b) noexcept {
+    (void)do_correction;
+    return b;
+  }
+
+  static __m256i multiply(const __m256i a, const __m256i b) noexcept {
+    return multiply(a, b, precompute(b));
+  }
+
+  static __m256i multiply(const __m256i a, const __m256i b,
+                          const __m256i) noexcept {
+    return avx2::modular::multiply_montgomery_low_word_one<N>(a, b);
+  }
+
+  static __m256i multiply_normalize(const __m256i a, const __m256i b) noexcept {
+    return multiply_normalize(a, b, precompute(b));
+  }
+
+  static __m256i multiply_normalize(const __m256i a, const __m256i b,
+                                    const __m256i) noexcept {
+    return avx2::modular::multiply_montgomery_low_word_one<N>(a, b);
+  }
+
+  static void butterfly_forward(__m256i &x0, __m256i &x1) noexcept {
+    const __m256i y0{avx2::modular::add<N>(x0, x1)};
+    const __m256i y1{avx2::modular::subtract<N>(x0, x1)};
+    x0 = y0;
+    x1 = y1;
+  }
+
+  static void butterfly_forward(__m256i &x0, __m256i &x1, const __m256i w,
+                                const __m256i wp) noexcept {
+    const __m256i y0{avx2::modular::add<N>(x0, x1)};
+
+    __m256i y1;
+    if constexpr (std::bit_width(N) <= 62) {
+      const __m256i Nvec{avx2::set1(N)};
+      y1 = _mm256_sub_epi64(_mm256_add_epi64(x0, Nvec), x1);
+    } else {
+      y1 = avx2::modular::subtract<N>(x0, x1);
+    }
+    y1 = multiply_normalize(y1, w, wp);
+
+    x0 = y0;
+    x1 = y1;
+  }
+
+  static void butterfly_forward(__m256i &x0, __m256i &x1, const __m256i w0,
+                                const __m256i w0p, const __m256i w1,
+                                const __m256i w1p) noexcept {
+    __m256i y0, y1;
+    if constexpr (std::bit_width(N) <= 62) {
+      const __m256i Nvec{avx2::set1(N)};
+      y0 = _mm256_add_epi64(x0, x1);
+      y1 = _mm256_sub_epi64(_mm256_add_epi64(x0, Nvec), x1);
+    } else {
+      y0 = avx2::modular::add<N>(x0, x1);
+      y1 = avx2::modular::subtract<N>(x0, x1);
+    }
+    y0 = multiply_normalize(y0, w0, w0p);
+    y1 = multiply_normalize(y1, w1, w1p);
+
+    x0 = y0;
+    x1 = y1;
+  }
+
+  static void butterfly_inverse(__m256i &x0, __m256i &x1) noexcept {
+    butterfly_forward(x0, x1);
+  }
+
+  static void butterfly_inverse(__m256i &x0, __m256i &x1, const __m256i w,
+                                const __m256i wp) noexcept {
+    x1 = multiply_normalize(x1, w, wp);
+    butterfly_inverse(x0, x1);
+  }
+};
+
 } // namespace sventt
 
 #endif /* SVENTT_MODMUL_AVX2_P_ADIC_64_HPP_INCLUDED */
