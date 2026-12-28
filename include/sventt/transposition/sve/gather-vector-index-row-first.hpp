@@ -392,7 +392,7 @@ public:
     const svuint64_t offset{svindex_u64(0, ld_src)};
 
     if (block_cols == 1) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
@@ -403,7 +403,7 @@ public:
         }
       }
     } else if (block_cols == 2) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
@@ -418,7 +418,7 @@ public:
         }
       }
     } else if (block_cols == 4) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
@@ -439,7 +439,7 @@ public:
         }
       }
     } else if (block_cols == 8) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
@@ -472,7 +472,7 @@ public:
         }
       }
     } else if (block_cols == 16) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
@@ -530,7 +530,7 @@ public:
         }
       }
     } else if (block_cols == 32) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
@@ -668,7 +668,7 @@ public:
     const svuint64_t offset{svindex_u64(0, dim)};
 
     if (block_cols == 8) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < dim; i += block_rows) {
         for (std::uint64_t j = 0; j <= i; j += block_cols) {
           /* TODO: Support cntd != 8. */
@@ -759,9 +759,8 @@ public:
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             for (std::uint64_t k = 0; k < block_cols; ++k) {
-              const svuint64_t x{
-                  svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + k],
-                                     offset)};
+              const svuint64_t x{svld1_gather_index(
+                  ptrue, &src[ld_src * (i + ii) + j + k], offset)};
               svst1(ptrue, &dst[ld_dst * (j + k) + i + ii], x);
             }
           }
@@ -919,14 +918,13 @@ public:
     if constexpr (cntd != 8) {
       const svbool_t ptrue{svptrue_b8()};
       const svuint64_t offset{svindex_u64(0, ld_src)};
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             for (std::uint64_t k = 0; k < block_cols; ++k) {
-              const svuint64_t x{
-                  svld1_gather_index(ptrue, &src[ld_src * (i + ii) + j + k],
-                                     offset)};
+              const svuint64_t x{svld1_gather_index(
+                  ptrue, &src[ld_src * (i + ii) + j + k], offset)};
               svst1(ptrue, &dst[ld_dst * (j + k) + i + ii], x);
             }
           }
@@ -943,7 +941,7 @@ public:
                 ld_src)};
 
     if (block_cols == 1) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
@@ -954,7 +952,7 @@ public:
         }
       }
     } else if (block_cols == 2) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
@@ -982,7 +980,7 @@ public:
         }
       }
     } else if (block_cols == 4) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
@@ -1034,7 +1032,7 @@ public:
         }
       }
     } else if (block_cols == 8) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {

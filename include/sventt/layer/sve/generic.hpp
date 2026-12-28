@@ -58,8 +58,9 @@ public:
                                         ? (std::uint64_t{1} << 21)
                                         : (std::uint64_t{1} << 16)};
 
-      /* TODO: Take the number of NUMA domains as an argument. */
-      [[omp::directive(parallel)]] {
+/* TODO: Take the number of NUMA domains as an argument. */
+#pragma omp parallel
+      {
         sventt::touch_pages_cyclically(
             buffer.data(),
             sizeof(typename decltype(buffer)::value_type) * buffer.size(),
@@ -140,7 +141,7 @@ public:
     }
 
     const std::byte *const aux_orig{aux};
-    [[omp::directive(for)]]
+#pragma omp for
     for (std::uint64_t i = 0; i < m / inner_m; ++i) {
       aux = aux_orig;
       if constexpr (transpose_in_place) {
@@ -400,7 +401,7 @@ public:
     }
 
     const std::byte *const aux_orig{aux};
-    [[omp::directive(for)]]
+#pragma omp for
     for (std::uint64_t i = 0; i < m / inner_m; ++i) {
       aux = aux_orig;
       if constexpr (transpose_in_place) {

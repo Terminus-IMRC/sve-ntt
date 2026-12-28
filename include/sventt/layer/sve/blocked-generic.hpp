@@ -66,7 +66,8 @@ public:
       const std::uint64_t num_threads_per_domain{12};
       buffers_orig.resize(num_domains);
       buffers.resize(num_threads_per_domain * num_domains);
-      [[omp::directive(parallel, num_threads(num_domains))]] {
+#pragma omp parallel num_threads(num_domains)
+      {
         const int thread_num{omp_get_thread_num()};
         const bool allocate_huge_pages{length_aligned *
                                            num_threads_per_domain >=
@@ -89,7 +90,8 @@ public:
     void touch_pages_cyclically(void) {
       const int domain_num_threads{12};
 
-      [[omp::directive(parallel)]] {
+#pragma omp parallel
+      {
         const int domain_num{omp_get_thread_num() / domain_num_threads};
         const int domain_thread_num{omp_get_thread_num() % domain_num_threads};
         const std::uint64_t page_length{
@@ -136,7 +138,7 @@ public:
     std::uint64_t *const buffer{buffer_arg.get(omp_get_thread_num())};
 
     const std::byte *const aux_orig{aux};
-    [[omp::directive(for)]]
+#pragma omp for
     for (std::uint64_t i = 0; i < m / inner_m; i += block_rows) {
       transposition_type::transpose(buffer, &src[i], inner_m, block_rows,
                                     inner_m + block_padding_elements,
@@ -242,7 +244,7 @@ public:
     std::uint64_t *const buffer{buffer_arg.get(omp_get_thread_num())};
 
     const std::byte *const aux_orig{aux};
-    [[omp::directive(for)]]
+#pragma omp for
     for (std::uint64_t i = 0; i < m / inner_m; i += block_rows) {
       transposition_type::transpose(buffer, &src[i], inner_m, block_rows,
                                     inner_m + block_padding_elements,

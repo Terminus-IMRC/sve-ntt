@@ -131,8 +131,8 @@ public:
             /* The remaining ii = jj case. */
             svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
 
-            base_type::load_subblock(x0, x1, x2, x3, x4, x5, x6, x7,
-                                     &block0[0], ld_block, 0, 0, ii, ii);
+            base_type::load_subblock(x0, x1, x2, x3, x4, x5, x6, x7, &block0[0],
+                                     ld_block, 0, 0, ii, ii);
             base_type::store_subblock(dst, dim, i, i, ii, ii, x0, x1, x2, x3,
                                       x4, x5, x6, x7);
           }
@@ -166,7 +166,7 @@ public:
     thread_local PageMemory<std::uint64_t> block{
         ld_block * (block_rows - 1) + block_columns, true};
 
-    [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
     for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
       for (std::uint64_t j = 0; j < src_cols; j += block_columns) {
         for (std::uint64_t ii = 0; ii < block_rows; ++ii) {
@@ -209,7 +209,7 @@ public:
     std::uint64_t *const block0{&block[0]}, *const block1{
                                                 &block[ld_block * block_rows]};
 
-    [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
     for (std::uint64_t i = 0; i < dim; i += block_rows) {
       for (std::uint64_t j = 0; j <= i; j += block_columns) {
         if (j < i) {

@@ -259,7 +259,7 @@ public:
     }
 
     if (block_cols == 1) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           svuint64_t src_base{svindex_u64(
@@ -274,7 +274,7 @@ public:
         }
       }
     } else if (block_cols == 2) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           svuint64_t src_base{svindex_u64(
@@ -291,7 +291,7 @@ public:
         }
       }
     } else if (block_cols == 4) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           svuint64_t src_base{svindex_u64(
@@ -312,7 +312,7 @@ public:
         }
       }
     } else if (block_cols == 8) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           svuint64_t src_base{svindex_u64(
@@ -341,7 +341,7 @@ public:
         }
       }
     } else if (block_cols == 16) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           svuint64_t src_base{svindex_u64(
@@ -387,7 +387,7 @@ public:
         }
       }
     } else if (block_cols == 32) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           svuint64_t src_base{svindex_u64(

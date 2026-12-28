@@ -32,8 +32,9 @@ static void benchmark_transpose_out_of_place_parallel(benchmark::State &state) {
 
   const std::uint64_t start{std::uniform_int_distribution<std::uint64_t>{
       0, std::numeric_limits<std::uint64_t>::max() - columns * rows + 1}(gen)};
-  /* TODO: Take the number of NUMA domains as an argument. */
-  [[omp::directive(parallel)]] {
+/* TODO: Take the number of NUMA domains as an argument. */
+#pragma omp parallel
+  {
     sventt::touch_pages_cyclically(
         src.data(), sizeof(std::uint64_t) * src.size(), page_size, 4, 12,
         omp_get_thread_num() / 12, omp_get_thread_num() % 12);
@@ -47,16 +48,16 @@ static void benchmark_transpose_out_of_place_parallel(benchmark::State &state) {
   for (auto _ : state) {
     benchmark::DoNotOptimize(src.data());
     benchmark::DoNotOptimize(dst.data());
-    [[omp::directive(parallel)]] transposition_type::transpose(
-        dst.data(), src.data(), rows, columns, rows + pad_dst,
-        columns + pad_src);
+#pragma omp parallel
+    transposition_type::transpose(dst.data(), src.data(), rows, columns,
+                                  rows + pad_dst, columns + pad_src);
     benchmark::ClobberMemory();
   }
 
   memset_parallel(&src[0], 0xaa, src.size());
-  [[omp::directive(parallel)]] sventt::TransposeParallelSVEInRegister<
-      32, 32>::transpose(src.data(), dst.data(), columns, rows,
-                         columns + pad_src, rows + pad_dst);
+#pragma omp parallel
+  sventt::TransposeParallelSVEInRegister<32, 32>::transpose(
+      src.data(), dst.data(), columns, rows, columns + pad_src, rows + pad_dst);
   if (!is_iota_2d_parallel(src.cbegin(), rows, columns, columns + pad_src,
                            start)) {
     throw std::runtime_error{"Result mismatched between implementations"};
@@ -85,13 +86,14 @@ static void benchmark_transpose_in_place_parallel(benchmark::State &state) {
 
   for (auto _ : state) {
     benchmark::DoNotOptimize(dst.data());
-    [[omp::directive(parallel)]] transposition_type::transpose(dst.data(), dim);
+#pragma omp parallel
+    transposition_type::transpose(dst.data(), dim);
     benchmark::ClobberMemory();
   }
 
   if (state.iterations() % 2 == 1) {
-    [[omp::directive(parallel)]] sventt::TransposeParallelSVEInRegister<
-        32, 32>::transpose(dst.data(), dim);
+#pragma omp parallel
+    sventt::TransposeParallelSVEInRegister<32, 32>::transpose(dst.data(), dim);
   }
   if (!is_iota_2d_parallel(dst.cbegin(), dim, dim, dim, start)) {
     throw std::runtime_error{"Result mismatched between implementations"};
