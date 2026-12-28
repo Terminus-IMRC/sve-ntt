@@ -47,6 +47,25 @@
 
 #endif
 
+#if defined(__ARM_NEON)
+
+#include "sventt/common/asimd.hpp"
+
+#include "sventt/transposition/asimd/common.hpp"
+#include "sventt/transposition/asimd/in-register.hpp"
+
+#include "sventt/modmul/asimd/fixed-point-64.hpp"
+#include "sventt/modmul/asimd/p-adic-64.hpp"
+#include "sventt/modmul/asimd/p-adic-interleave-64.hpp"
+
+#include "sventt/layer/asimd/blocked-generic.hpp"
+#include "sventt/layer/asimd/generic.hpp"
+#include "sventt/layer/asimd/radix-eight.hpp"
+#include "sventt/layer/asimd/radix-four.hpp"
+#include "sventt/layer/asimd/radix-two.hpp"
+
+#endif
+
 #if defined(__AVX2__)
 
 #include "sventt/common/avx2.hpp"
