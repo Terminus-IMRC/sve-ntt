@@ -16,10 +16,12 @@ set(SVENTT_LINK_LIBRARIES Boost::boost -fopenmp)
 include_directories(../include .)
 
 add_executable(test-ntt-reference test-ntt-reference.cpp)
+target_compile_options(test-ntt-reference PRIVATE -fopenmp)
 target_link_libraries(test-ntt-reference Boost::boost GTest::gtest_main)
 gtest_discover_tests(test-ntt-reference)
 
 add_executable(test-modulus test-modulus.cpp)
+target_compile_options(test-modulus PRIVATE -fopenmp)
 target_link_libraries(test-modulus Boost::boost GTest::gtest_main)
 gtest_discover_tests(test-modulus)
 
