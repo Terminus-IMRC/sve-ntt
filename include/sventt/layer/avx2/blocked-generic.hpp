@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 
@@ -46,66 +47,27 @@ public:
 
   class buffer_type {
 
-    std::vector<PageMemory<std::uint64_t>> buffers_orig;
-    std::vector<std::uint64_t *> buffers;
+    static constexpr std::uint64_t length{
+        (inner_kernel_type::get_m() + block_padding_elements) * block_rows -
+        block_padding_elements};
+    /*
+     * Align the length to 4096 bytes to avoid false Store Fetch Interlocks
+     * (SFIs) on A64FX.
+     */
+    static constexpr std::uint64_t length_aligned{
+        (length % 512 == 0) ? length : length + 512 - length % 512};
+
+    std::unique_ptr<std::uint64_t[]> buffer{
+        std::make_unique_for_overwrite<std::uint64_t[]>(length_aligned *
+                                                        omp_get_max_threads())};
 
   public:
-    buffer_type(void) {
-      constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
-      const std::uint64_t length{(inner_m + block_padding_elements) *
-                                     block_rows -
-                                 block_padding_elements};
-      /*
-       * Align the length to 4096 bytes to avoid false Store Fetch Interlocks
-       * (SFIs) on A64FX.
-       */
-      const std::uint64_t length_aligned{
-          (length % 512 == 0) ? length : length + 512 - length % 512};
-
-      /* TODO: Take thread affinity as an argument. */
-      const std::uint64_t num_domains{4};
-      const std::uint64_t num_threads_per_domain{12};
-      buffers_orig.resize(num_domains);
-      buffers.resize(num_threads_per_domain * num_domains);
-#pragma omp parallel num_threads(num_domains)
-      {
-        const int thread_num{omp_get_thread_num()};
-        const bool allocate_huge_pages{length_aligned *
-                                           num_threads_per_domain >=
-                                       (std::uint64_t{1} << 18)};
-
-        buffers_orig[thread_num].reset(length_aligned * num_threads_per_domain,
-                                       allocate_huge_pages);
-
-        for (std::uint64_t i{}; i < num_threads_per_domain; ++i) {
-          buffers[num_threads_per_domain * thread_num + i] =
-              &buffers_orig[thread_num][length_aligned * i];
-        }
-      }
-    }
-
     std::uint64_t *get(const std::uint64_t thread_num) {
-      return buffers[thread_num];
+      return buffer.get() + length_aligned * thread_num;
     }
 
-    void touch_pages_cyclically(void) {
-      const int domain_num_threads{12};
-
-#pragma omp parallel
-      {
-        const int domain_num{omp_get_thread_num() / domain_num_threads};
-        const int domain_thread_num{omp_get_thread_num() % domain_num_threads};
-        const std::uint64_t page_length{
-            (buffers_orig[domain_num].size() >= (std::uint64_t{1} << 18))
-                ? (std::uint64_t{1} << 18)
-                : (std::uint64_t{1} << 13)};
-        for (std::uint64_t i = page_length * domain_thread_num;
-             i < buffers_orig[domain_num].size();
-             i += page_length * domain_num_threads) {
-          buffers_orig[domain_num][i] = {};
-        }
-      }
-    }
+    /* Pages are faulted in by the threads that use them. */
+    void touch_pages_cyclically(void) {}
   };
 
   template <class vector_type> static void prepare_forward(vector_type &aux) {
