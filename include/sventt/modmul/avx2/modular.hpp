@@ -30,14 +30,9 @@ inline __m256i subtract(const __m256i a, const __m256i b) noexcept {
 template <std::uint64_t modulus>
 inline __m256i reduce_once(const __m256i c) noexcept {
   const __m256i N{set1(modulus)};
-  if constexpr (std::bit_width(modulus) <= 62) {
-    const __m256i mask{_mm256_cmpgt_epi64(c, set1(modulus - UINT64_C(1)))};
-    return _mm256_sub_epi64(c, _mm256_and_si256(mask, N));
-  } else {
-    const __m256i t{_mm256_sub_epi64(c, N)};
-    const __m256i mask{_mm256_cmpgt_epi64(_mm256_setzero_si256(), t)};
-    return _mm256_add_epi64(t, _mm256_and_si256(mask, N));
-  }
+  const __m256i t{_mm256_sub_epi64(c, N)};
+  const __m256i mask{_mm256_cmpgt_epi64(_mm256_setzero_si256(), t)};
+  return _mm256_add_epi64(t, _mm256_and_si256(mask, N));
 }
 
 /*
