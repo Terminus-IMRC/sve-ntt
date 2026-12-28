@@ -85,8 +85,7 @@ public:
                              const uint64x2_t bp) noexcept {
     const uint64x2_t q{asimd::mulhi_epu64(a, bp)};
     const uint64x2_t ab{asimd::mullo_epu64(a, b)};
-    const uint64x2_t Nvec{asimd::set1(N)};
-    return vsubq_u64(ab, asimd::mullo_epu64(q, Nvec));
+    return vsubq_u64(ab, asimd::modular::mullo_epu64_const<N>(q));
   }
 
   static uint64x2_t multiply_normalize(const uint64x2_t a,

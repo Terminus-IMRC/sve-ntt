@@ -33,7 +33,7 @@ public:
     const uint64x2_t Nvec{asimd::set1(N)};
 
     const uint64x2_t q{asimd::mullo_epu64(b, asimd::set1(N_inv))};
-    const uint64x2_t qN1{asimd::mulhi_epu64(q, Nvec)};
+    const uint64x2_t qN1{asimd::modular::mulhi_epu64_const<N>(q)};
     return vsubq_u64(Nvec, qN1);
   }
 
@@ -69,7 +69,7 @@ public:
     const uint64x2_t Nvec{asimd::set1(N)};
     const uint64x2_t q{asimd::mullo_epu64(a, bp)};
     const uint64x2_t ab1{asimd::mulhi_epu64(a, b)};
-    const uint64x2_t qN1{asimd::mulhi_epu64(q, Nvec)};
+    const uint64x2_t qN1{asimd::modular::mulhi_epu64_const<N>(q)};
     if constexpr (std::bit_width(N) <= 63) {
       return vsubq_u64(vaddq_u64(ab1, Nvec), qN1);
     } else {
@@ -85,10 +85,9 @@ public:
   static uint64x2_t multiply_normalize(const uint64x2_t a, const uint64x2_t b,
                                        const uint64x2_t bp) noexcept {
     constexpr std::uint64_t N{modulus_type::get_modulus()};
-    const uint64x2_t Nvec{asimd::set1(N)};
     const uint64x2_t q{asimd::mullo_epu64(a, bp)};
     const uint64x2_t ab1{asimd::mulhi_epu64(a, b)};
-    const uint64x2_t qN1{asimd::mulhi_epu64(q, Nvec)};
+    const uint64x2_t qN1{asimd::modular::mulhi_epu64_const<N>(q)};
     return asimd::modular::subtract<N>(ab1, qN1);
   }
 
