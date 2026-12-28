@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright © 2025 Yukimasa Sugizaki
+
+#ifndef SVENTT_MODMUL_AVX2_MODULAR_HPP_INCLUDED
+#define SVENTT_MODMUL_AVX2_MODULAR_HPP_INCLUDED
+
+#include <bit>
+#include <cstdint>
+
+#include "sventt/common/avx2.hpp"
+
+namespace sventt {
+namespace avx2 {
+namespace modular {
+
+template <std::uint64_t modulus>
+inline __m256i subtract(const __m256i a, const __m256i b) noexcept {
+  const __m256i N{set1(modulus)};
+  const __m256i c{_mm256_sub_epi64(a, b)};
+  if constexpr (std::bit_width(modulus) <= 63) {
+    return min_epu64(c, _mm256_add_epi64(c, N));
+  } else {
+    const __m256i mask{cmplt_epu64(a, b)};
+    return mask_add_epi64(c, mask, N);
+  }
+}
+
+template <std::uint64_t modulus>
+inline __m256i add(const __m256i a, const __m256i b) noexcept {
+  const __m256i N{set1(modulus)};
+  if constexpr (std::bit_width(modulus) <= 63) {
+    const __m256i c{_mm256_add_epi64(a, b)};
+    return min_epu64(c, _mm256_sub_epi64(c, N));
+  } else {
+    return subtract<modulus>(a, _mm256_sub_epi64(N, b));
+  }
+}
+
+} // namespace modular
+} // namespace avx2
+} // namespace sventt
+
+#endif /* SVENTT_MODMUL_AVX2_MODULAR_HPP_INCLUDED */
