@@ -70,6 +70,34 @@ inline uint64x2_t mullo_epu64_const(const uint64x2_t a) noexcept {
 }
 
 template <std::uint64_t modulus>
+inline uint64x2_t multiply_normalize_low32_one(const uint64x2_t a,
+                                               const uint64x2_t b) noexcept {
+  static_assert(modulus % (UINT64_C(1) << 32) == 1);
+  static_assert(std::bit_width(modulus) <= 63);
+
+  const uint64x2_t N{set1(modulus)};
+  const uint64x2_t N1{vshrq_n_u64(N, 32)};
+  const uint64x2_t a1{vshrq_n_u64(a, 32)};
+  const uint64x2_t b1{vshrq_n_u64(b, 32)};
+  const uint64x2_t a0b0{mul_epu32(a, b)};
+  const uint64x2_t a1b0{mul_epu32(a1, b)};
+  const uint64x2_t a0b1{mul_epu32(a, b1)};
+  const uint64x2_t a1b1{mul_epu32(a1, b1)};
+
+  uint64x2_t c{vsubq_u64(vaddq_u64(vaddq_u64(vshrq_n_u64(a0b0, 32), N), a0b1),
+                         mul_epu32(a0b0, N1))};
+  if constexpr (std::bit_width(modulus) == 63) {
+    c = min_epu64(c, vsubq_u64(c, N));
+  }
+
+  c = vaddq_u64(c, a1b0);
+  c = vaddq_u64(vaddq_u64(vshrq_n_u64(c, 32), N),
+                vsubq_u64(a1b1, mul_epu32(c, N1)));
+  c = min_epu64(c, vsubq_u64(c, N));
+  return c;
+}
+
+template <std::uint64_t modulus>
 inline uint64x2_t mulhi_epu64_const(const uint64x2_t a) noexcept {
   if constexpr (modulus % (UINT64_C(1) << 32) == 1 &&
                 std::bit_width(modulus) <= 63) {
