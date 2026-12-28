@@ -158,6 +158,7 @@ static void benchmark_memcpy4_offset(benchmark::State &state) {
           const svuint8_t x5 = svld1(ptrue, &src[from1][i + cnt * 1]);
           const svuint8_t x6 = svld1(ptrue, &src[from2][i + cnt * 1]);
           const svuint8_t x7 = svld1(ptrue, &src[from3][i + cnt * 1]);
+
           svst1(ptrue, &dst[to0][i + cnt * 0], x0);
           svst1(ptrue, &dst[to1][i + cnt * 0], x1);
           svst1(ptrue, &dst[to2][i + cnt * 0], x2);

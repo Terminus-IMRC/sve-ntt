@@ -77,7 +77,8 @@ partition_static(const std::uint64_t size, const std::uint64_t num_parts,
 [[maybe_unused]]
 static void memset_parallel(void *const dst, const std::uint8_t value,
                             const std::uint64_t size) {
-  [[omp::directive(parallel)]] {
+#pragma omp parallel
+  {
     const std::uint64_t part_align = (size >= 65536) ? 65536 : 256;
     const auto [part_offset, part_size] = partition_static(
         size, omp_get_num_threads(), omp_get_thread_num(), part_align);
@@ -88,7 +89,8 @@ static void memset_parallel(void *const dst, const std::uint8_t value,
 [[maybe_unused]]
 static void memcpy_parallel(void *const dst, const void *const src,
                             const std::uint64_t size) {
-  [[omp::directive(parallel)]] {
+#pragma omp parallel
+  {
     const std::uint64_t part_align = (size >= 65536) ? 65536 : 256;
     const auto [part_offset, part_size] = partition_static(
         size, omp_get_num_threads(), omp_get_thread_num(), part_align);
@@ -101,7 +103,8 @@ static void memcpy_parallel(void *const dst, const void *const src,
 static int memcmp_parallel(const void *const src0, const void *const src1,
                            const std::uint64_t size) {
   std::vector<int> results(omp_get_max_threads());
-  [[omp::directive(parallel)]] {
+#pragma omp parallel
+  {
     const std::uint64_t part_align = (size >= 65536) ? 65536 : 256;
     const auto [part_offset, part_size] = partition_static(
         size, omp_get_num_threads(), omp_get_thread_num(), part_align);
@@ -121,7 +124,7 @@ static bool is_iota_2d_parallel(iterator_type begin, const std::uint64_t rows,
                                 const std::uint64_t stride,
                                 const value_type value) {
   bool is_iota = true;
-  [[omp::directive(parallel for, reduction(&& : is_iota))]]
+#pragma omp parallel for reduction(&& : is_iota)
   for (std::uint64_t i = 0; i < rows; ++i) {
     const iterator_type part_begin = std::next(begin, stride * i);
     const iterator_type part_end = std::next(begin, stride * i + columns);
@@ -141,7 +144,8 @@ template <class iterator_type, class value_type>
 [[maybe_unused]]
 static void iota_parallel(iterator_type begin, iterator_type end,
                           const value_type value) {
-  [[omp::directive(parallel)]] {
+#pragma omp parallel
+  {
     const auto size = std::distance(begin, end);
     const std::uint64_t part_align = (size >= 65536) ? 65536 : 256;
     const auto [part_offset, part_size] = partition_static(
@@ -159,7 +163,7 @@ static void iota_2d_parallel(iterator_type begin, const std::uint64_t rows,
                              const std::uint64_t columns,
                              const std::uint64_t stride,
                              const value_type value) {
-  [[omp::directive(parallel for)]]
+#pragma omp parallel for
   for (std::uint64_t i = 0; i < rows; ++i) {
     const iterator_type part_begin = std::next(begin, stride * i);
     const iterator_type part_end = std::next(begin, stride * i + columns);
@@ -167,6 +171,7 @@ static void iota_2d_parallel(iterator_type begin, const std::uint64_t rows,
   }
 }
 
+#if defined(__ARM_FEATURE_SVE)
 template <class iterator_type>
 [[maybe_unused]]
 static std::iter_value_t<iterator_type> reduce_serial(iterator_type begin,
@@ -251,13 +256,27 @@ static std::iter_value_t<iterator_type> reduce_serial(iterator_type begin,
 
   return svaddv(ptrue, x0);
 }
+#else
+template <class iterator_type>
+[[maybe_unused]]
+static std::iter_value_t<iterator_type> reduce_serial(iterator_type begin,
+                                                      iterator_type end) {
+  using value_type = std::iter_value_t<iterator_type>;
+  value_type sum{};
+  for (; begin != end; ++begin) {
+    sum = static_cast<value_type>(sum + *begin);
+  }
+  return sum;
+}
+#endif
 
 template <class iterator_type>
 [[maybe_unused]]
 static std::iter_value_t<iterator_type> reduce_parallel(iterator_type begin,
                                                         iterator_type end) {
   std::vector<std::iter_value_t<iterator_type>> results(omp_get_max_threads());
-  [[omp::directive(parallel)]] {
+#pragma omp parallel
+  {
     const auto size = std::distance(begin, end);
     const std::uint64_t part_align = (size >= 65536) ? 65536 : 256;
     const auto [part_offset, part_size] = partition_static(

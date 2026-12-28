@@ -14,7 +14,10 @@
 
 #include <arm_sve.h>
 
+#include <omp.h>
+
 #include "sventt/common/sve.hpp"
+#include "sventt/utility.hpp"
 #include "sventt/vector.hpp"
 
 namespace sventt {
@@ -58,8 +61,9 @@ public:
                                         ? (std::uint64_t{1} << 21)
                                         : (std::uint64_t{1} << 16)};
 
-      /* TODO: Take the number of NUMA domains as an argument. */
-      [[omp::directive(parallel)]] {
+/* TODO: Take the number of NUMA domains as an argument. */
+#pragma omp parallel
+      {
         sventt::touch_pages_cyclically(
             buffer.data(),
             sizeof(typename decltype(buffer)::value_type) * buffer.size(),
@@ -140,7 +144,7 @@ public:
     }
 
     const std::byte *const aux_orig{aux};
-    [[omp::directive(for)]]
+#pragma omp for
     for (std::uint64_t i = 0; i < m / inner_m; ++i) {
       aux = aux_orig;
       if constexpr (transpose_in_place) {
@@ -187,11 +191,16 @@ public:
         const svuint64_t omega_j_cntd_precomp{
             modmul_type::precompute(omega_j_cntd)};
         omega_ij = svdup_u64_m(omega_ij, pfirst, unity);
+
         for (std::uint64_t i{}; i < m / inner_m; i += cntd) {
           svuint64_t t;
+
           t = svld1(ptrue, &src[stride_src * j + i]);
+
           t = modmul_type::multiply_normalize(t, omega_ij);
+
           svst1(ptrue, &dst[stride_dst * j + i], t);
+
           omega_ij = modmul_type::multiply_normalize(omega_ij, omega_j_cntd,
                                                      omega_j_cntd_precomp);
         }
@@ -208,14 +217,19 @@ public:
                                                        omega_j_cntd_precomp);
         omega_j_cntd = svdup_lane(omega_j_cntd, 0);
         omega_j_cntd_precomp = modmul_type::precompute(omega_j_cntd);
+
         for (std::uint64_t i{}; i < m / inner_m; i += cntd * 2) {
           svuint64_t t0, t1;
+
           t0 = svld1(ptrue, &src[stride_src * j + i + cntd * 0]);
           t1 = svld1(ptrue, &src[stride_src * j + i + cntd * 1]);
+
           t0 = modmul_type::multiply_normalize(t0, omega_ij_0);
           t1 = modmul_type::multiply_normalize(t1, omega_ij_1);
+
           svst1(ptrue, &dst[stride_dst * j + i + cntd * 0], t0);
           svst1(ptrue, &dst[stride_dst * j + i + cntd * 1], t1);
+
           omega_ij_0 = modmul_type::multiply_normalize(omega_ij_0, omega_j_cntd,
                                                        omega_j_cntd_precomp);
           omega_ij_1 = modmul_type::multiply_normalize(omega_ij_1, omega_j_cntd,
@@ -238,20 +252,25 @@ public:
                                                        omega_j_cntd_precomp);
         omega_j_cntd = svdup_lane(omega_j_cntd, 0);
         omega_j_cntd_precomp = modmul_type::precompute(omega_j_cntd);
+
         for (std::uint64_t i{}; i < m / inner_m; i += cntd * 4) {
           svuint64_t t0, t1, t2, t3;
+
           t0 = svld1(ptrue, &src[stride_src * j + i + cntd * 0]);
           t1 = svld1(ptrue, &src[stride_src * j + i + cntd * 1]);
           t2 = svld1(ptrue, &src[stride_src * j + i + cntd * 2]);
           t3 = svld1(ptrue, &src[stride_src * j + i + cntd * 3]);
+
           t0 = modmul_type::multiply_normalize(t0, omega_ij_0);
           t1 = modmul_type::multiply_normalize(t1, omega_ij_1);
           t2 = modmul_type::multiply_normalize(t2, omega_ij_2);
           t3 = modmul_type::multiply_normalize(t3, omega_ij_3);
+
           svst1(ptrue, &dst[stride_dst * j + i + cntd * 0], t0);
           svst1(ptrue, &dst[stride_dst * j + i + cntd * 1], t1);
           svst1(ptrue, &dst[stride_dst * j + i + cntd * 2], t2);
           svst1(ptrue, &dst[stride_dst * j + i + cntd * 3], t3);
+
           omega_ij_0 = modmul_type::multiply_normalize(omega_ij_0, omega_j_cntd,
                                                        omega_j_cntd_precomp);
           omega_ij_1 = modmul_type::multiply_normalize(omega_ij_1, omega_j_cntd,
@@ -350,11 +369,16 @@ public:
       const svuint64_t omega_j_cntd_precomp{
           modmul_type::precompute(omega_j_cntd)};
       omega_ij = svdup_u64_m(omega_ij, pfirst, unity);
+
       for (std::uint64_t i{}; i < m / inner_m; i += cntd) {
         svuint64_t t;
+
         t = svld1(ptrue, &src[stride_src * j + i]);
+
         t = modmul_type::multiply_normalize(t, omega_ij);
+
         svst1(ptrue, &dst[stride_dst * j + i], t);
+
         omega_ij = modmul_type::multiply_normalize(omega_ij, omega_j_cntd,
                                                    omega_j_cntd_precomp);
       }
@@ -400,7 +424,7 @@ public:
     }
 
     const std::byte *const aux_orig{aux};
-    [[omp::directive(for)]]
+#pragma omp for
     for (std::uint64_t i = 0; i < m / inner_m; ++i) {
       aux = aux_orig;
       if constexpr (transpose_in_place) {

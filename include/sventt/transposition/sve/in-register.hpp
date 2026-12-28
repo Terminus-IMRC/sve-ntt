@@ -10,6 +10,7 @@
 #include <arm_sve.h>
 
 #include "sventt/common/sve.hpp"
+#include "sventt/transposition/sve/common.hpp"
 
 namespace sventt {
 
@@ -141,7 +142,7 @@ public:
     }
 
     if constexpr (cntd == 2) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += 4) {
@@ -192,7 +193,7 @@ public:
         }
       }
     } else if constexpr (cntd == 4) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += 4) {
@@ -215,7 +216,7 @@ public:
         }
       }
     } else if constexpr (cntd == 8) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += 8) {
@@ -267,7 +268,7 @@ public:
     }
 
     if constexpr (cntd == 8) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < dim; i += block_rows) {
         for (std::uint64_t j = 0; j <= i; j += block_cols) {
           if (j < i) {
@@ -284,6 +285,7 @@ public:
                 x5 = svld1(ptrue, &dst[dim * (i + ii + 5) + j + jj]);
                 x6 = svld1(ptrue, &dst[dim * (i + ii + 6) + j + jj]);
                 x7 = svld1(ptrue, &dst[dim * (i + ii + 7) + j + jj]);
+
                 transpose_8x8(x0, x1, x2, x3, x4, x5, x6, x7);
 
                 y0 = svld1(ptrue, &dst[dim * (j + jj + 0) + i + ii]);
@@ -294,6 +296,7 @@ public:
                 y5 = svld1(ptrue, &dst[dim * (j + jj + 5) + i + ii]);
                 y6 = svld1(ptrue, &dst[dim * (j + jj + 6) + i + ii]);
                 y7 = svld1(ptrue, &dst[dim * (j + jj + 7) + i + ii]);
+
                 transpose_8x8(y0, y1, y2, y3, y4, y5, y6, y7);
 
                 svst1(ptrue, &dst[dim * (j + jj + 0) + i + ii], x0);
@@ -330,6 +333,7 @@ public:
                 x5 = svld1(ptrue, &dst[dim * (i + ii + 5) + i + jj]);
                 x6 = svld1(ptrue, &dst[dim * (i + ii + 6) + i + jj]);
                 x7 = svld1(ptrue, &dst[dim * (i + ii + 7) + i + jj]);
+
                 transpose_8x8(x0, x1, x2, x3, x4, x5, x6, x7);
 
                 y0 = svld1(ptrue, &dst[dim * (i + jj + 0) + i + ii]);
@@ -340,6 +344,7 @@ public:
                 y5 = svld1(ptrue, &dst[dim * (i + jj + 5) + i + ii]);
                 y6 = svld1(ptrue, &dst[dim * (i + jj + 6) + i + ii]);
                 y7 = svld1(ptrue, &dst[dim * (i + jj + 7) + i + ii]);
+
                 transpose_8x8(y0, y1, y2, y3, y4, y5, y6, y7);
 
                 svst1(ptrue, &dst[dim * (i + jj + 0) + i + ii], x0);
@@ -373,6 +378,7 @@ public:
               x5 = svld1(ptrue, &dst[dim * (i + ii + 5) + i + ii]);
               x6 = svld1(ptrue, &dst[dim * (i + ii + 6) + i + ii]);
               x7 = svld1(ptrue, &dst[dim * (i + ii + 7) + i + ii]);
+
               transpose_8x8(x0, x1, x2, x3, x4, x5, x6, x7);
 
               y0 = svld1(ptrue, &dst[dim * (i + ii + 0) + i + ii]);
@@ -383,6 +389,7 @@ public:
               y5 = svld1(ptrue, &dst[dim * (i + ii + 5) + i + ii]);
               y6 = svld1(ptrue, &dst[dim * (i + ii + 6) + i + ii]);
               y7 = svld1(ptrue, &dst[dim * (i + ii + 7) + i + ii]);
+
               transpose_8x8(y0, y1, y2, y3, y4, y5, y6, y7);
 
               svst1(ptrue, &dst[dim * (i + ii + 0) + i + ii], x0);

@@ -41,13 +41,8 @@ public:
     bp = svmla_x(ptrue, bp, b, N_inv.modulus_inverse_hi);
     if constexpr (do_correction) {
       /* Increment bp if (bp N mod 2^e) + N <= 0. */
-#if defined(__ARM_FEATURE_SVE2) && 0
-      /* Disabled due to less throughput on Neoverse. */
-      bp = svsra(bp, svmad_x(ptrue, bp, svdup_u64(N), N - 1), 63);
-#else
       bp = svadd_x(ptrue, bp,
                    svlsr_x(ptrue, svmad_x(ptrue, bp, svdup_u64(N), N - 1), 63));
-#endif
     }
     return bp;
   }

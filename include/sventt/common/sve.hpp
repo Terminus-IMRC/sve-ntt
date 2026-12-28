@@ -43,23 +43,16 @@ static inline void broadcast_and_advance(svuint64_t &x0, svuint64_t &x1,
 static inline void broadcast_and_advance(svuint64_t &x0, svuint64_t &x1,
                                          svuint64_t &x2,
                                          const std::uint64_t *&aux) {
-  const svbool_t ptrue{svptrue_b8()};
-
   if constexpr (cntd == 2) {
     broadcast_and_advance(x0, x1, aux);
     broadcast_and_advance(x2, aux);
   } else {
-    svuint64_t x;
-
-    if constexpr (cntd == 3) {
-      x = svld1(ptrue, aux);
-    } else {
-      x = svld1(svptrue_pat_b64(SV_VL3), aux);
-    }
+    const svuint64_t x{svld1(svptrue_pat_b64(SV_VL3), aux)};
     aux += 3;
 
     x0 = svdup_lane(x, 0);
     x1 = svdup_lane(x, 1);
+    x2 = svdup_lane(x, 2);
   }
 }
 

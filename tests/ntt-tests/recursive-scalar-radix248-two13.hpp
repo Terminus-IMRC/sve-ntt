@@ -22,11 +22,11 @@ using inner_kernel_type = sventt::RecursiveNTT<
     modulus_type, std::uint64_t{1} << 10,
     sventt::RadixTwoScalarLayer<sventt::FixedPoint64Scalar<modulus_type>,
                                 std::uint64_t{1} << 10, std::uint64_t{1} << 10>,
-    inner_inner_kernel_type>;
+    inner_inner_kernel_type, false>;
 
 using kernel_type = sventt::RecursiveNTT<
     modulus_type, m,
     sventt::RadixEightScalarLayer<sventt::PAdic64Scalar<modulus_type>, m, m>,
-    inner_kernel_type>;
+    inner_kernel_type, false>;
 
 const std::string name{"recursive, scalar, radix-2,4,8"};

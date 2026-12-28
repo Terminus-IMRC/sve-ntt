@@ -190,7 +190,7 @@ public:
             (ld_block_column * (block_columns - 1) + block_rows),
         !true};
 
-    [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
     for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
       for (std::uint64_t j = 0; j < src_cols; j += block_columns) {
         std::uint64_t *const block_src{&block[0]},
@@ -242,7 +242,7 @@ public:
             (ld_block_column * (block_columns - 1) + block_rows),
         !true};
 
-    [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
     for (std::uint64_t i = 0; i < dim; i += block_rows) {
       for (std::uint64_t j = 0; j <= i; j += block_columns) {
         std::uint64_t *const block_src{&block[0]},

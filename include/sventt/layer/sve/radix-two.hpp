@@ -12,6 +12,7 @@
 #include <arm_sve.h>
 
 #include "sventt/common/sve.hpp"
+#include "sventt/transposition/sve/common.hpp"
 
 namespace sventt {
 
@@ -113,7 +114,7 @@ public:
 
     /* If the stride of butterflies is large enough for vector length... */
     if constexpr (n / 2 >= cntd) {
-      svuint64_t omega_n_cntd, omega_n_cntd_precomp;
+      svuint64_t omega_n_cntd{}, omega_n_cntd_precomp{};
       if constexpr (!store_precomputation) {
         broadcast_and_advance(omega_n_cntd, omega_n_cntd_precomp, aux);
       }
@@ -279,7 +280,7 @@ public:
         }};
 
     if constexpr (n / 2 >= cntd) {
-      svuint64_t omega_n_cntd, omega_n_cntd_precomp;
+      svuint64_t omega_n_cntd{}, omega_n_cntd_precomp{};
       if constexpr (!store_precomputation) {
         broadcast_and_advance(omega_n_cntd, omega_n_cntd_precomp, aux);
       }

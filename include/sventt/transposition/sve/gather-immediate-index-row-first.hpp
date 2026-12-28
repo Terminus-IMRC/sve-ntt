@@ -40,8 +40,11 @@ public:
               8 * ld_src)};
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0;
+
             x0 = svld1_gather_offset_u64(ptrue, src_base, 0);
+
             svst1(ptrue, &dst[ld_dst * j + i + ii], x0);
+
             src_base = svadd_x(ptrue, src_base, 8 * ld_src * cntd);
           }
         }
@@ -54,10 +57,13 @@ public:
               8 * ld_src)};
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0, x1;
+
             x0 = svld1_gather_offset_u64(ptrue, src_base, 8 * 0);
             x1 = svld1_gather_offset_u64(ptrue, src_base, 8 * 1);
+
             svst1(ptrue, &dst[ld_dst * (j + 0) + i + ii], x0);
             svst1(ptrue, &dst[ld_dst * (j + 1) + i + ii], x1);
+
             src_base = svadd_x(ptrue, src_base, 8 * ld_src * cntd);
           }
         }
@@ -70,14 +76,17 @@ public:
               8 * ld_src)};
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0, x1, x2, x3;
+
             x0 = svld1_gather_offset_u64(ptrue, src_base, 8 * 0);
             x1 = svld1_gather_offset_u64(ptrue, src_base, 8 * 1);
             x2 = svld1_gather_offset_u64(ptrue, src_base, 8 * 2);
             x3 = svld1_gather_offset_u64(ptrue, src_base, 8 * 3);
+
             svst1(ptrue, &dst[ld_dst * (j + 0) + i + ii], x0);
             svst1(ptrue, &dst[ld_dst * (j + 1) + i + ii], x1);
             svst1(ptrue, &dst[ld_dst * (j + 2) + i + ii], x2);
             svst1(ptrue, &dst[ld_dst * (j + 3) + i + ii], x3);
+
             src_base = svadd_x(ptrue, src_base, 8 * ld_src * cntd);
           }
         }
@@ -90,6 +99,7 @@ public:
               8 * ld_src)};
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
+
             x0 = svld1_gather_offset_u64(ptrue, src_base, 8 * 0);
             x1 = svld1_gather_offset_u64(ptrue, src_base, 8 * 1);
             x2 = svld1_gather_offset_u64(ptrue, src_base, 8 * 2);
@@ -98,6 +108,7 @@ public:
             x5 = svld1_gather_offset_u64(ptrue, src_base, 8 * 5);
             x6 = svld1_gather_offset_u64(ptrue, src_base, 8 * 6);
             x7 = svld1_gather_offset_u64(ptrue, src_base, 8 * 7);
+
             svst1(ptrue, &dst[ld_dst * (j + 0) + i + ii], x0);
             svst1(ptrue, &dst[ld_dst * (j + 1) + i + ii], x1);
             svst1(ptrue, &dst[ld_dst * (j + 2) + i + ii], x2);
@@ -106,6 +117,7 @@ public:
             svst1(ptrue, &dst[ld_dst * (j + 5) + i + ii], x5);
             svst1(ptrue, &dst[ld_dst * (j + 6) + i + ii], x6);
             svst1(ptrue, &dst[ld_dst * (j + 7) + i + ii], x7);
+
             src_base = svadd_x(ptrue, src_base, 8 * ld_src * cntd);
           }
         }
@@ -119,6 +131,7 @@ public:
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, xa, xb, xc, xd,
                 xe, xf;
+
             x0 = svld1_gather_offset_u64(ptrue, src_base, 8 * 0);
             x1 = svld1_gather_offset_u64(ptrue, src_base, 8 * 1);
             x2 = svld1_gather_offset_u64(ptrue, src_base, 8 * 2);
@@ -135,6 +148,7 @@ public:
             xd = svld1_gather_offset_u64(ptrue, src_base, 8 * 13);
             xe = svld1_gather_offset_u64(ptrue, src_base, 8 * 14);
             xf = svld1_gather_offset_u64(ptrue, src_base, 8 * 15);
+
             svst1(ptrue, &dst[ld_dst * (j + 0) + i + ii], x0);
             svst1(ptrue, &dst[ld_dst * (j + 1) + i + ii], x1);
             svst1(ptrue, &dst[ld_dst * (j + 2) + i + ii], x2);
@@ -151,6 +165,7 @@ public:
             svst1(ptrue, &dst[ld_dst * (j + 13) + i + ii], xd);
             svst1(ptrue, &dst[ld_dst * (j + 14) + i + ii], xe);
             svst1(ptrue, &dst[ld_dst * (j + 15) + i + ii], xf);
+
             src_base = svadd_x(ptrue, src_base, 8 * ld_src * cntd);
           }
         }
@@ -165,6 +180,7 @@ public:
             svuint64_t x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, xa, xb, xc, xd,
                 xe, xf, xg, xh, xi, xj, xk, xl, xm, xn, xo, xp, xq, xr, xs, xt,
                 xu, xv;
+
             x0 = svld1_gather_offset_u64(ptrue, src_base, 8 * 0);
             x1 = svld1_gather_offset_u64(ptrue, src_base, 8 * 1);
             x2 = svld1_gather_offset_u64(ptrue, src_base, 8 * 2);
@@ -197,6 +213,7 @@ public:
             xt = svld1_gather_offset_u64(ptrue, src_base, 8 * 29);
             xu = svld1_gather_offset_u64(ptrue, src_base, 8 * 30);
             xv = svld1_gather_offset_u64(ptrue, src_base, 8 * 31);
+
             svst1(ptrue, &dst[ld_dst * (j + 0) + i + ii], x0);
             svst1(ptrue, &dst[ld_dst * (j + 1) + i + ii], x1);
             svst1(ptrue, &dst[ld_dst * (j + 2) + i + ii], x2);
@@ -229,6 +246,7 @@ public:
             svst1(ptrue, &dst[ld_dst * (j + 29) + i + ii], xt);
             svst1(ptrue, &dst[ld_dst * (j + 30) + i + ii], xu);
             svst1(ptrue, &dst[ld_dst * (j + 31) + i + ii], xv);
+
             src_base = svadd_x(ptrue, src_base, 8 * ld_src * cntd);
           }
         }
@@ -259,7 +277,7 @@ public:
     }
 
     if (block_cols == 1) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           svuint64_t src_base{svindex_u64(
@@ -267,14 +285,17 @@ public:
               8 * ld_src)};
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0;
+
             x0 = svld1_gather_offset_u64(ptrue, src_base, 0);
+
             svst1(ptrue, &dst[ld_dst * j + i + ii], x0);
+
             src_base = svadd_x(ptrue, src_base, 8 * ld_src * cntd);
           }
         }
       }
     } else if (block_cols == 2) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           svuint64_t src_base{svindex_u64(
@@ -282,16 +303,19 @@ public:
               8 * ld_src)};
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0, x1;
+
             x0 = svld1_gather_offset_u64(ptrue, src_base, 8 * 0);
             x1 = svld1_gather_offset_u64(ptrue, src_base, 8 * 1);
+
             svst1(ptrue, &dst[ld_dst * (j + 0) + i + ii], x0);
             svst1(ptrue, &dst[ld_dst * (j + 1) + i + ii], x1);
+
             src_base = svadd_x(ptrue, src_base, 8 * ld_src * cntd);
           }
         }
       }
     } else if (block_cols == 4) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           svuint64_t src_base{svindex_u64(
@@ -299,20 +323,23 @@ public:
               8 * ld_src)};
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0, x1, x2, x3;
+
             x0 = svld1_gather_offset_u64(ptrue, src_base, 8 * 0);
             x1 = svld1_gather_offset_u64(ptrue, src_base, 8 * 1);
             x2 = svld1_gather_offset_u64(ptrue, src_base, 8 * 2);
             x3 = svld1_gather_offset_u64(ptrue, src_base, 8 * 3);
+
             svst1(ptrue, &dst[ld_dst * (j + 0) + i + ii], x0);
             svst1(ptrue, &dst[ld_dst * (j + 1) + i + ii], x1);
             svst1(ptrue, &dst[ld_dst * (j + 2) + i + ii], x2);
             svst1(ptrue, &dst[ld_dst * (j + 3) + i + ii], x3);
+
             src_base = svadd_x(ptrue, src_base, 8 * ld_src * cntd);
           }
         }
       }
     } else if (block_cols == 8) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           svuint64_t src_base{svindex_u64(
@@ -320,6 +347,7 @@ public:
               8 * ld_src)};
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
+
             x0 = svld1_gather_offset_u64(ptrue, src_base, 8 * 0);
             x1 = svld1_gather_offset_u64(ptrue, src_base, 8 * 1);
             x2 = svld1_gather_offset_u64(ptrue, src_base, 8 * 2);
@@ -328,6 +356,7 @@ public:
             x5 = svld1_gather_offset_u64(ptrue, src_base, 8 * 5);
             x6 = svld1_gather_offset_u64(ptrue, src_base, 8 * 6);
             x7 = svld1_gather_offset_u64(ptrue, src_base, 8 * 7);
+
             svst1(ptrue, &dst[ld_dst * (j + 0) + i + ii], x0);
             svst1(ptrue, &dst[ld_dst * (j + 1) + i + ii], x1);
             svst1(ptrue, &dst[ld_dst * (j + 2) + i + ii], x2);
@@ -336,12 +365,13 @@ public:
             svst1(ptrue, &dst[ld_dst * (j + 5) + i + ii], x5);
             svst1(ptrue, &dst[ld_dst * (j + 6) + i + ii], x6);
             svst1(ptrue, &dst[ld_dst * (j + 7) + i + ii], x7);
+
             src_base = svadd_x(ptrue, src_base, 8 * ld_src * cntd);
           }
         }
       }
     } else if (block_cols == 16) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           svuint64_t src_base{svindex_u64(
@@ -350,6 +380,7 @@ public:
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             svuint64_t x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, xa, xb, xc, xd,
                 xe, xf;
+
             x0 = svld1_gather_offset_u64(ptrue, src_base, 8 * 0);
             x1 = svld1_gather_offset_u64(ptrue, src_base, 8 * 1);
             x2 = svld1_gather_offset_u64(ptrue, src_base, 8 * 2);
@@ -366,6 +397,7 @@ public:
             xd = svld1_gather_offset_u64(ptrue, src_base, 8 * 13);
             xe = svld1_gather_offset_u64(ptrue, src_base, 8 * 14);
             xf = svld1_gather_offset_u64(ptrue, src_base, 8 * 15);
+
             svst1(ptrue, &dst[ld_dst * (j + 0) + i + ii], x0);
             svst1(ptrue, &dst[ld_dst * (j + 1) + i + ii], x1);
             svst1(ptrue, &dst[ld_dst * (j + 2) + i + ii], x2);
@@ -382,12 +414,13 @@ public:
             svst1(ptrue, &dst[ld_dst * (j + 13) + i + ii], xd);
             svst1(ptrue, &dst[ld_dst * (j + 14) + i + ii], xe);
             svst1(ptrue, &dst[ld_dst * (j + 15) + i + ii], xf);
+
             src_base = svadd_x(ptrue, src_base, 8 * ld_src * cntd);
           }
         }
       }
     } else if (block_cols == 32) {
-      [[omp::directive(for, collapse(2))]]
+#pragma omp for collapse(2)
       for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
         for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
           svuint64_t src_base{svindex_u64(
@@ -397,6 +430,7 @@ public:
             svuint64_t x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, xa, xb, xc, xd,
                 xe, xf, xg, xh, xi, xj, xk, xl, xm, xn, xo, xp, xq, xr, xs, xt,
                 xu, xv;
+
             x0 = svld1_gather_offset_u64(ptrue, src_base, 8 * 0);
             x1 = svld1_gather_offset_u64(ptrue, src_base, 8 * 1);
             x2 = svld1_gather_offset_u64(ptrue, src_base, 8 * 2);
@@ -429,6 +463,7 @@ public:
             xt = svld1_gather_offset_u64(ptrue, src_base, 8 * 29);
             xu = svld1_gather_offset_u64(ptrue, src_base, 8 * 30);
             xv = svld1_gather_offset_u64(ptrue, src_base, 8 * 31);
+
             svst1(ptrue, &dst[ld_dst * (j + 0) + i + ii], x0);
             svst1(ptrue, &dst[ld_dst * (j + 1) + i + ii], x1);
             svst1(ptrue, &dst[ld_dst * (j + 2) + i + ii], x2);
@@ -461,6 +496,7 @@ public:
             svst1(ptrue, &dst[ld_dst * (j + 29) + i + ii], xt);
             svst1(ptrue, &dst[ld_dst * (j + 30) + i + ii], xu);
             svst1(ptrue, &dst[ld_dst * (j + 31) + i + ii], xv);
+
             src_base = svadd_x(ptrue, src_base, 8 * ld_src * cntd);
           }
         }

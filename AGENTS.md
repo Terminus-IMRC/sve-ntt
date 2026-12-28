@@ -1,0 +1,150 @@
+#AGENTS.md
+
+## Project goal
+
+This repository (`sventt`) is a header-only C++20 NTT library. It supports
+Arm SVE, Arm ASIMD (Advanced SIMD / NEON), x86-64 AVX2/AVX-512, and scalar
+backends.
+
+## Architecture decisions
+
+- Keep the outer NTT orchestration ISA-independent:
+  - `NTT<kernel_type>`
+  - `IterativeNTT`
+  - `RecursiveNTT`
+  - `Modulus`, `vector.hpp`, `utility.hpp`
+  - scalar reference implementation and test reference
+- Do not duplicate `IterativeNTT` or `RecursiveNTT` per ISA.
+- Keep ISA-dependent code in separate classes per architecture:
+  - modmul
+  - radix-2/4/8 layers
+  - generic and blocked-generic layers
+  - transposition
+  - ISA-specific primitive headers and auxiliary-data layouts
+- Do not introduce a generic backend tag/traits abstraction for layers.
+  Each ISA gets separate classes (for example `RadixTwoSVE...`,
+  `RadixTwoAVX512...`, `RadixTwoASIMD...`).
+- Do not add C++ concepts for layer interfaces. Rely on template instantiation
+  errors at call sites and on tests.
+- Preserve existing SVE class names and behavior. SVE and ASIMD can coexist in
+  one AArch64 translation unit;
+do not use exclusive `#elif` selection for
+  them. AVX-512 headers are included when `__AVX512F__` is defined;
+  `_mm512_mullox_epi64` selects `vpmullq` when AVX-512DQ is available and
+  otherwise emits a `vpmuludq` sequence. ASIMD headers are included when
+  `__ARM_NEON` is defined, independently of the SVE guard.
+- ISA-independent small helpers may be shared when they are clearly identical.
+  Do not force high-performance inner loops into a lowest-common-denominator
+  abstraction.
+- Do not force SVE-compatible shuffle or transposition patterns onto other
+  architectures when their native patterns are faster. Choose the fastest
+  pattern for each ISA while preserving the required semantics and tests.
+
+## x86-64 AVX2 / AVX-512 scope
+
+- Integer modmul only. Implement for each backend:
+  - `PAdic64...` (including 64-bit odd modulus support like current SVE)
+  - `FixedPoint64...` (old AVX-512 code: `bit_width(modulus) <= 63`)
+  - `PAdicInterleave64...` (old AVX-512 code: `bit_width(modulus) <= 63`
+    and `modulus % (1 << 32) == 1`)
+- Defer floating-point / binary64 modmul variants.
+- Implement counterparts of the SVE layers: radix-2, radix-4, radix-8,
+  generic, and blocked-generic.
+- Implement the core in-register transposition classes needed by generic and
+  recursive NTTs first. Additional transposition variants can be ported later.
+- Use the existing class naming style with the `AVX2` / `AVX512` suffix and
+  directory names under `include/sventt/*/avx2/` and `.../avx512/`.
+- AVX2 has four 64-bit lanes and lacks 64-bit multiply, unsigned compare, and
+  mask registers. Use inline asm for `vpmuludq` to keep instruction selection
+  stable across GCC versions. Keep shuffle operations as intrinsics where the
+  compiler already emits the intended `vpunpck*lqdq` / `vperm2i128` / `vpermq`
+  instructions; wrapping them in asm prevented load folding and slightly
+  regressed some kernels on GCC 13.
+- AVX-512 targets AVX-512F; `_mm512_mullox_epi64` selects `vpmullq` for the
+  low 64-bit product when AVX-512DQ is available and otherwise emits a
+  `vpmuludq` sequence.
+  Use inline asm for `vpmuludq` and the port-balanced masked `vpshufd` /
+  `vmovdqa32` helpers for high multiplication; keep `vpermt2q`-based zip/uzp
+  permutations as intrinsics because GCC hoists their index constants outside
+  loops.
+
+## Arm ASIMD scope
+
+- ASIMD is fixed to 128-bit vectors (`cntb = 16`, `cntd = 2`). Use the
+  `ASIMD` suffix and `include/sventt/*/asimd/` directories, without changing
+  the SVE classes or outer NTT orchestration.
+- Integer modmul only: `PAdic64ASIMD` (including 64-bit odd moduli),
+  `FixedPoint64ASIMD` (`bit_width <= 63`), and `PAdicInterleave64ASIMD`
+  (`bit_width <= 63`, `modulus % 2^32 == 1`).
+- Do not use Apple-specific `mul53` instructions (`vmulq_u53` / `vmulhq_u53`).
+  Implement 64-by-64-bit low/high products from 32-bit `vmull_u32` terms.
+- Use `vld2q_u64` / `vld4q_u64` / `vst2q_u64` / `vst4q_u64` for structured
+  deinterleave/interleave and lane duplication for broadcasts. Keep intrinsics
+  where the generated code is good; use inline asm only when code generation
+  or measured performance shows a clear effect.
+- Provide radix-2/4/8, generic, and blocked-generic layers plus the core
+  in-register transposition classes (`TransposeASIMDInRegister`,
+  `TransposeParallelASIMDInRegister`).
+
+## Testing
+
+- CMake detects AVX2 / AVX-512 availability from `-march=${SVENTT_TARGET_CPU}`
+  and builds the corresponding tests. Use an AVX2-only target such as
+  `znver3` to run AVX2 tests natively on the development machine.
+- On AArch64, CMake detects `__ARM_NEON` and `__ARM_FEATURE_SVE`. ASIMD tests
+  build whenever ASIMD is available; SVE tests additionally require
+  `SVENTT_SVE_VECTOR_BITS`. A target without SVE (for example `cortex-a72`)
+  builds an ASIMD-only test suite, while an SVE target with
+  `SVENTT_SVE_VECTOR_BITS` builds both backends.
+- The `.devcontainer/aarch64-cross` container provides
+  `aarch64-linux-gnu-g++`, `qemu-aarch64`, and arm64 test libraries. Run
+  cross-compiled test binaries inside the container with
+  `qemu-aarch64 -L /usr/aarch64-linux-gnu` (for example `-cpu cortex-a72` for
+  ASIMD-only, `-cpu max,sve128=on` for SVE+ASIMD). Set `OMP_NUM_THREADS=1`
+  for deterministic functional runs and do not report QEMU timings as
+  performance results.
+- Build AVX-512 test binaries with the Sapphire Rapids target
+  (`-march=sapphirerapids` / `-mtune=sapphirerapids`).
+- On hosts without AVX-512, run functional tests through Intel SDE using the
+  `intel-sde` skill:
+
+  ```sh
+  ~/.local/bin/sde -spr -- <test-binary> [arguments]
+  ```
+
+- SDE is for functional testing only. Never benchmark under SDE or report SDE
+  timings as performance results.
+- Keep `SVENTT_TARGET_CPU` configurable. On x86-64 use `-march`/`-mtune`; on
+  AArch64 keep `-mcpu`/`-mtune` and `-msve-vector-bits` behavior.
+- Tests should compare results against `NTTReference` / scalar modular
+  arithmetic. Include tests for both 62-bit test moduli and any extended
+  modulus range claimed by a backend.
+
+## Code and commit conventions
+
+- C++20, LLVM-based `.clang-format`.
+- Prefer fixed-width integer types (`std::uint64_t`, `std::int64_t`, etc.)
+  over `long` / `int`, except where an API requires another type (for example
+  OpenMP or SIMD intrinsic signatures). Use `UINT64_C(...)` / `INT64_C(...)`
+  for 64-bit integer constants.
+- Do not use `static_cast` where an implicit conversion suffices.
+- Do not repeatedly call `set1` on the same scalar within a function; keep the
+  broadcast vector in a named variable and reuse it.
+- Follow IEEE style in prose and comments: spell out small numbers
+  (for example, write "four 64-bit lanes", not "4 64-bit lanes").
+- Separate semantic groups of statements with a blank line. For example,
+  separate load, transpose/compute, and store blocks, or separate stages of
+  a shuffle/transpose. Keep closely related statements together.
+- Do not write comments that merely restate what a function, variable, or
+  type name already makes clear. Keep comments for non-obvious intent,
+  constraints, algorithms, rationale, or TODOs.
+- Only use inline asm when code generation inspection or measured performance
+  shows a clear benefit over intrinsics; otherwise keep the intrinsic version.
+- Use standard `#pragma omp ...` directives instead of
+  `[[omp::directive(...)]]` attributes. Clang ignores clauses after a comma in
+  the attribute form, and the attribute form interacts poorly with
+  clang-format.
+- Add SPDX file tags to new files (`Apache-2.0`, copyright holder).
+- Follow `CONTRIBUTING.md`; include `Signed-off-by` in commits.
+- Keep commits small and logical. Use the project's
+  `<component>: <summary>` commit subject style.

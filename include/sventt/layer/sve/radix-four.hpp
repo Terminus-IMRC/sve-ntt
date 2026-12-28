@@ -12,6 +12,7 @@
 #include <arm_sve.h>
 
 #include "sventt/common/sve.hpp"
+#include "sventt/transposition/sve/common.hpp"
 
 namespace sventt {
 
@@ -116,8 +117,8 @@ public:
         }};
 
     if constexpr (n / 4 >= cntd) {
-      svuint64_t omega_n_cntd, omega_n_cntd_precomp, omega_n_2cntd,
-          omega_n_2cntd_precomp;
+      svuint64_t omega_n_cntd{}, omega_n_cntd_precomp{}, omega_n_2cntd{},
+          omega_n_2cntd_precomp{};
       if constexpr (!store_precomputation) {
         broadcast_and_advance(omega_n_cntd, omega_n_cntd_precomp, omega_n_2cntd,
                               omega_n_2cntd_precomp, aux);
@@ -351,8 +352,8 @@ public:
         }};
 
     if constexpr (n / 4 >= cntd) {
-      svuint64_t omega_n_cntd, omega_n_cntd_precomp, omega_n_2cntd,
-          omega_n_2cntd_precomp;
+      svuint64_t omega_n_cntd{}, omega_n_cntd_precomp{}, omega_n_2cntd{},
+          omega_n_2cntd_precomp{};
       if constexpr (!store_precomputation) {
         broadcast_and_advance(omega_n_cntd, omega_n_cntd_precomp, omega_n_2cntd,
                               omega_n_2cntd_precomp, aux);

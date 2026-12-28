@@ -10,6 +10,8 @@
 #include <type_traits>
 #include <utility>
 
+#include "sventt/vector.hpp"
+
 namespace sventt {
 
 template <class modulus_type_, std::uint64_t m, class layer_type_,
@@ -62,11 +64,12 @@ public:
       typename layer_type::buffer_type buffer;
       buffer.touch_pages_cyclically();
 
-      [[omp::directive(parallel, firstprivate(aux))]] {
+#pragma omp parallel firstprivate(aux)
+      {
         layer_type::compute_forward_without_twiddle(dst, src, aux, buffer);
 
         const std::byte *const aux_orig{aux};
-        [[omp::directive(for)]]
+#pragma omp for
         for (std::uint64_t i = 0; i < radix; ++i) {
           aux = aux_orig;
           layer_type::twiddle_rows_forward(dst, aux, i, i + 1, m / radix);
@@ -116,9 +119,10 @@ public:
     if constexpr (separate_twiddle) {
       typename layer_type::buffer_type buffer;
 
-      [[omp::directive(parallel, firstprivate(aux))]] {
+#pragma omp parallel firstprivate(aux)
+      {
         const std::byte *const aux_orig{aux};
-        [[omp::directive(for)]]
+#pragma omp for
         for (std::uint64_t i = 0; i < radix; ++i) {
           aux = aux_orig;
           inner_kernel_type::compute_inverse(&dst[m / radix * i],

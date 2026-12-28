@@ -24,13 +24,14 @@
 
 static sventt::PageMemory<std::uint64_t>
 allocate_buffer(const std::uint64_t m, const std::uint64_t num_buffers) {
-  const bool allocate_huge_pages = (m >= (std::uint64_t{1} << 18)) && 0;
+  constexpr bool allocate_huge_pages{false};
   const std::uint64_t page_size =
       allocate_huge_pages ? (std::uint64_t{1} << 21) : (std::uint64_t{1} << 16);
   sventt::PageMemory<std::uint64_t> buffer{m * num_buffers,
                                            allocate_huge_pages};
-  /* TODO: Take the number of NUMA domains as an argument. */
-  [[omp::directive(parallel)]] {
+/* TODO: Take the number of NUMA domains as an argument. */
+#pragma omp parallel
+  {
     sventt::touch_pages_cyclically(
         buffer.data(), sizeof(std::uint64_t) * buffer.size(), page_size, 4, 12,
         omp_get_thread_num() / 12, omp_get_thread_num() % 12);

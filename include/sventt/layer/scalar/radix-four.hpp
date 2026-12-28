@@ -8,6 +8,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "sventt/vector.hpp"
+
 namespace sventt {
 
 template <class modmul_type_, std::uint64_t m, std::uint64_t n,
@@ -26,7 +28,7 @@ public:
 
   static_assert(n >= get_radix());
 
-  static void prepare_forward(AuxiliaryVector &aux) {
+  template <class vector_type> static void prepare_forward(vector_type &aux) {
     const std::uint64_t omega_n{modulus_type::get_root_forward(n)};
     aux.push_back(modmul_type::to_montgomery(omega_n));
   }
@@ -84,7 +86,7 @@ public:
     compute_forward(dst, dst, aux);
   }
 
-  static void prepare_inverse(AuxiliaryVector &aux) {
+  template <class vector_type> static void prepare_inverse(vector_type &aux) {
     if constexpr (n == get_radix()) {
       if constexpr (inverse_factor != 1) {
         const std::uint64_t m_inv{modulus_type::invert(inverse_factor)};
