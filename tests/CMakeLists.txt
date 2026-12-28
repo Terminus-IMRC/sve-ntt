@@ -37,6 +37,20 @@ if(SVENTT_SVE_BUILD)
   add_test(NAME bench-transpose COMMAND bench-transpose)
 endif()
 
+if(SVENTT_AVX2_BUILD)
+  add_executable(test-modmul-avx2 test-modmul-avx2.cpp)
+  target_compile_options(test-modmul-avx2 PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(test-modmul-avx2 ${SVENTT_LINK_LIBRARIES}
+                        GTest::gtest_main)
+  add_test(NAME test-modmul-avx2 COMMAND test-modmul-avx2)
+
+  add_executable(test-transpose-avx2 test-transpose-avx2.cpp)
+  target_compile_options(test-transpose-avx2 PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(test-transpose-avx2 ${SVENTT_LINK_LIBRARIES}
+                        GTest::gtest_main)
+  add_test(NAME test-transpose-avx2 COMMAND test-transpose-avx2)
+endif()
+
 if(SVENTT_AVX512_BUILD)
   add_executable(test-modmul-avx512 test-modmul-avx512.cpp)
   target_compile_options(test-modmul-avx512 PRIVATE ${SVENTT_CXX_FLAGS})
@@ -69,6 +83,15 @@ if(SVENTT_SVE_BUILD)
     iterative-sve-radix8-two12
     recursive-sve-radix248-two13
     recursive-sve-fourstep-two13)
+endif()
+if(SVENTT_AVX2_BUILD)
+  list(APPEND ntt_test_list
+    iterative-avx2-radix2-two10
+    iterative-avx2-radix4-two12
+    iterative-avx2-radix8-two12
+    recursive-avx2-radix248-two13
+    recursive-avx2-fourstep-two13
+    recursive-avx2-blocked-two13)
 endif()
 if(SVENTT_AVX512_BUILD)
   list(APPEND ntt_test_list
