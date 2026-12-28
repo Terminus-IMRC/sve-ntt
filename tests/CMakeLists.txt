@@ -25,15 +25,31 @@ target_compile_options(test-modulus PRIVATE -fopenmp)
 target_link_libraries(test-modulus Boost::boost GTest::gtest_main)
 gtest_discover_tests(test-modulus)
 
-add_executable(bench-stream-cmg bench-stream-cmg.cpp)
-target_compile_options(bench-stream-cmg PRIVATE -fopenmp)
-target_link_libraries(bench-stream-cmg benchmark::benchmark_main -fopenmp)
-add_test(NAME bench-stream-cmg COMMAND bench-stream-cmg)
+if(SVENTT_SVE_BUILD)
+  add_executable(bench-stream-cmg bench-stream-cmg.cpp)
+  target_compile_options(bench-stream-cmg PRIVATE -fopenmp)
+  target_link_libraries(bench-stream-cmg benchmark::benchmark_main -fopenmp)
+  add_test(NAME bench-stream-cmg COMMAND bench-stream-cmg)
 
-add_executable(bench-transpose bench-transpose.cpp)
-target_compile_options(bench-transpose PRIVATE ${SVENTT_CXX_FLAGS})
-target_link_libraries(bench-transpose ${SVENTT_LINK_LIBRARIES} benchmark::benchmark_main)
-add_test(NAME bench-transpose COMMAND bench-transpose)
+  add_executable(bench-transpose bench-transpose.cpp)
+  target_compile_options(bench-transpose PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(bench-transpose ${SVENTT_LINK_LIBRARIES} benchmark::benchmark_main)
+  add_test(NAME bench-transpose COMMAND bench-transpose)
+endif()
+
+if(SVENTT_AVX512_BUILD)
+  add_executable(test-modmul-avx512 test-modmul-avx512.cpp)
+  target_compile_options(test-modmul-avx512 PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(test-modmul-avx512 ${SVENTT_LINK_LIBRARIES}
+                        GTest::gtest_main)
+  add_test(NAME test-modmul-avx512 COMMAND test-modmul-avx512)
+
+  add_executable(test-transpose-avx512 test-transpose-avx512.cpp)
+  target_compile_options(test-transpose-avx512 PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(test-transpose-avx512 ${SVENTT_LINK_LIBRARIES}
+                        GTest::gtest_main)
+  add_test(NAME test-transpose-avx512 COMMAND test-transpose-avx512)
+endif()
 
 set(ntt_test_list
   iterative-scalar-radix2-two5
@@ -45,12 +61,24 @@ set(ntt_test_list
   recursive-scalar-radix2-two5
   recursive-scalar-radix24-two11
   recursive-scalar-radix248-two13
-  recursive-scalar-fourstep-two13
-  iterative-sve-radix2-two10
-  iterative-sve-radix4-two12
-  iterative-sve-radix8-two12
-  recursive-sve-radix248-two13
-  recursive-sve-fourstep-two13)
+  recursive-scalar-fourstep-two13)
+if(SVENTT_SVE_BUILD)
+  list(APPEND ntt_test_list
+    iterative-sve-radix2-two10
+    iterative-sve-radix4-two12
+    iterative-sve-radix8-two12
+    recursive-sve-radix248-two13
+    recursive-sve-fourstep-two13)
+endif()
+if(SVENTT_AVX512_BUILD)
+  list(APPEND ntt_test_list
+    iterative-avx512-radix2-two10
+    iterative-avx512-radix4-two12
+    iterative-avx512-radix8-two12
+    recursive-avx512-radix248-two13
+    recursive-avx512-fourstep-two13
+    recursive-avx512-blocked-two13)
+endif()
 foreach(ntt_test IN LISTS ntt_test_list)
   add_executable(test-ntt-${ntt_test} bench-ntt.cpp)
   target_compile_definitions(
