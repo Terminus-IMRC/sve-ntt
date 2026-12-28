@@ -36,19 +36,36 @@ inline uint64x2_t add(const uint64x2_t a, const uint64x2_t b) noexcept {
   }
 }
 
-template <std::uint64_t modulus>
+template <std::uint64_t constant>
 inline uint64x2_t mullo_epu64_const(const uint64x2_t a) noexcept {
-  if constexpr (modulus % (UINT64_C(1) << 32) == 1) {
-    constexpr std::uint32_t modulus_hi{
-        static_cast<std::uint32_t>(modulus >> 32)};
+  constexpr std::uint32_t constant_lo{static_cast<std::uint32_t>(constant)};
+  constexpr std::uint32_t constant_hi{
+      static_cast<std::uint32_t>(constant >> 32)};
+
+  if constexpr (constant_lo == 1) {
     const uint32x2_t a_lo{low32(a)};
     const uint32x2_t a_hi{high32(a)};
-    const uint32x2_t hi{vdup_n_u32(modulus_hi)};
+    const uint32x2_t c_hi{vdup_n_u32(constant_hi)};
 
-    const uint32x2_t t{vadd_u32(a_hi, vmul_u32(a_lo, hi))};
+    const uint32x2_t t{vadd_u32(a_hi, vmul_u32(a_lo, c_hi))};
     return vaddw_u32(vshll_n_u32(t, 32), a_lo);
+  } else if constexpr (constant_lo == UINT32_MAX) {
+    constexpr std::uint32_t constant_hi_plus_one{constant_hi + 1};
+    const uint32x2_t c_hi_plus_one{vdup_n_u32(constant_hi_plus_one)};
+
+    const uint32x2_t t{vmul_u32(low32(a), c_hi_plus_one)};
+    const uint64x2_t neg_a{vsubq_u64(vdupq_n_u64(0), a)};
+    return vaddq_u64(neg_a, vshll_n_u32(t, 32));
   } else {
-    return mullo_epu64(a, set1(modulus));
+    const uint32x2_t a_lo{low32(a)};
+    const uint32x2_t a_hi{high32(a)};
+    const uint32x2_t c_lo{vdup_n_u32(constant_lo)};
+    const uint32x2_t c_hi{vdup_n_u32(constant_hi)};
+
+    const uint64x2_t a_lo_c_lo{vmull_u32(a_lo, c_lo)};
+    uint32x2_t t{vmul_u32(a_lo, c_hi)};
+    t = vmla_u32(t, a_hi, c_lo);
+    return vaddq_u64(a_lo_c_lo, vshll_n_u32(t, 32));
   }
 }
 

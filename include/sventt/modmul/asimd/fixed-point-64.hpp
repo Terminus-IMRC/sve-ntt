@@ -56,13 +56,12 @@ public:
 
   template <bool do_correction = true>
   static uint64x2_t precompute(const uint64x2_t b) noexcept {
-    const uint64x2_t Nvec{asimd::set1(N)};
     uint64x2_t bp{vaddq_u64(
         asimd::mulhi_epu64(b, asimd::set1(N_inv.modulus_inverse_lo)),
-        asimd::mullo_epu64(b, asimd::set1(N_inv.modulus_inverse_hi)))};
+        asimd::modular::mullo_epu64_const<N_inv.modulus_inverse_hi>(b))};
     if constexpr (do_correction) {
-      const uint64x2_t t{
-          vaddq_u64(asimd::mullo_epu64(bp, Nvec), asimd::set1(N - 1))};
+      const uint64x2_t t{vaddq_u64(asimd::modular::mullo_epu64_const<N>(bp),
+                                   asimd::set1(N - 1))};
       bp = vaddq_u64(bp, vshrq_n_u64(t, 63));
     }
     return bp;

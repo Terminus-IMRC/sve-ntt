@@ -32,7 +32,7 @@ public:
     constexpr std::uint64_t N_inv{modulus_type::get_montgomery_inverse()};
     const uint64x2_t Nvec{asimd::set1(N)};
 
-    const uint64x2_t q{asimd::mullo_epu64(b, asimd::set1(N_inv))};
+    const uint64x2_t q{asimd::modular::mullo_epu64_const<N_inv>(b)};
     const uint64x2_t qN1{asimd::modular::mulhi_epu64_const<N>(q)};
     return vsubq_u64(Nvec, qN1);
   }
@@ -56,7 +56,7 @@ public:
   static uint64x2_t precompute(const uint64x2_t b) noexcept {
     (void)do_correction;
     constexpr std::uint64_t N_inv{modulus_type::get_montgomery_inverse()};
-    return asimd::mullo_epu64(b, asimd::set1(N_inv));
+    return asimd::modular::mullo_epu64_const<N_inv>(b);
   }
 
   static uint64x2_t multiply(const uint64x2_t a, const uint64x2_t b) noexcept {
