@@ -171,7 +171,8 @@ static void iota_2d_parallel(iterator_type begin, const std::uint64_t rows,
   }
 }
 
-#if defined(__ARM_FEATURE_SVE)
+#if defined(__ARM_FEATURE_SVE) && __ARM_FEATURE_SVE_BITS != 0
+
 template <class iterator_type>
 [[maybe_unused]]
 static std::iter_value_t<iterator_type> reduce_serial(iterator_type begin,
@@ -256,7 +257,9 @@ static std::iter_value_t<iterator_type> reduce_serial(iterator_type begin,
 
   return svaddv(ptrue, x0);
 }
+
 #else
+
 template <class iterator_type>
 [[maybe_unused]]
 static std::iter_value_t<iterator_type> reduce_serial(iterator_type begin,
@@ -268,6 +271,7 @@ static std::iter_value_t<iterator_type> reduce_serial(iterator_type begin,
   }
   return sum;
 }
+
 #endif
 
 template <class iterator_type>
