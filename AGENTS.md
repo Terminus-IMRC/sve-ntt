@@ -1,5 +1,10 @@
 #AGENTS.md
 
+## Workflow
+
+- Create a dedicated git worktree before starting any work, and do all edits,
+  builds, and commits there. Keep the primary checkout clean.
+
 ## Project goal
 
 This repository (`sventt`) is a header-only C++20 NTT library. It supports
