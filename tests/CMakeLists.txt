@@ -123,7 +123,9 @@ if(SVENTT_AVX2_BUILD)
     iterative-avx2-radix8-two12
     recursive-avx2-radix248-two13
     recursive-avx2-fourstep-two13
-    recursive-avx2-blocked-two13)
+    recursive-avx2-blocked-two13
+    recursive-avx2-fused-fourstep-two13
+    recursive-avx2-fused-blocked-two13)
 endif()
 if(SVENTT_AVX512_BUILD)
   list(
