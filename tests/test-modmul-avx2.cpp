@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright © 2025 Yukimasa Sugizaki
 
+#include <array>
 #include <cstdint>
 #include <random>
 #include <type_traits>
@@ -26,10 +27,142 @@ inline std::uint64_t mul_mod(const std::uint64_t a, const std::uint64_t b,
   return static_cast<unsigned __int128>(a) * b % N;
 }
 
-inline std::uint64_t lane0(const __m256i x) {
-  alignas(32) std::uint64_t values[4];
-  sventt::avx2::store(values, x);
-  return values[0];
+inline std::array<std::uint64_t, 4> extract_lanes(const __m256i x) {
+  alignas(32) std::array<std::uint64_t, 4> values;
+  sventt::avx2::store(values.data(), x);
+  return values;
+}
+
+inline std::uint64_t lane0(const __m256i x) { return extract_lanes(x)[0]; }
+
+template <class modmul_type, bool is_montgomery>
+void verify_modmul_lanes(const std::uint64_t N, const std::uint64_t seed) {
+  std::mt19937_64 rng{seed};
+
+  for (std::uint64_t i{}; i < UINT64_C(500); ++i) {
+    std::array<std::uint64_t, 4> a, b, w, w1;
+    for (std::uint64_t lane{}; lane < 4; ++lane) {
+      a[lane] = rng() % N;
+      b[lane] = rng() % N;
+      w[lane] = rng() % N;
+      w1[lane] = rng() % N;
+    }
+
+    std::array<std::uint64_t, 4> a_rep, b_rep, w_rep, w1_rep;
+    for (std::uint64_t lane{}; lane < 4; ++lane) {
+      if constexpr (is_montgomery) {
+        a_rep[lane] = modmul_type::to_montgomery(a[lane]);
+        b_rep[lane] = modmul_type::to_montgomery(b[lane]);
+        w_rep[lane] = modmul_type::to_montgomery(w[lane]);
+        w1_rep[lane] = modmul_type::to_montgomery(w1[lane]);
+      } else {
+        a_rep[lane] = a[lane];
+        b_rep[lane] = b[lane];
+        w_rep[lane] = w[lane];
+        w1_rep[lane] = w1[lane];
+      }
+    }
+
+    const __m256i va{sventt::avx2::load(a_rep.data())};
+    const __m256i vb{sventt::avx2::load(b_rep.data())};
+    const __m256i vw{sventt::avx2::load(w_rep.data())};
+    const __m256i vw1{sventt::avx2::load(w1_rep.data())};
+    const __m256i vwp{modmul_type::precompute(vw)};
+    const __m256i vw1p{modmul_type::precompute(vw1)};
+
+    if constexpr (is_montgomery) {
+      EXPECT_EQ(extract_lanes(modmul_type::from_montgomery(va)), a);
+    }
+    const auto wp_lanes{extract_lanes(vwp)};
+    const auto w1p_lanes{extract_lanes(vw1p)};
+    for (std::uint64_t lane{}; lane < 4; ++lane) {
+      EXPECT_EQ(wp_lanes[lane], modmul_type::precompute(w_rep[lane]));
+      EXPECT_EQ(w1p_lanes[lane], modmul_type::precompute(w1_rep[lane]));
+    }
+
+    const auto check_lanes = [&](const __m256i actual,
+                                 const std::array<std::uint64_t, 4> &expected,
+                                 const bool reduce_mod_n = false) {
+      const auto actual_lanes{extract_lanes(actual)};
+      for (std::uint64_t lane{}; lane < 4; ++lane) {
+        EXPECT_EQ(reduce_mod_n ? actual_lanes[lane] % N : actual_lanes[lane],
+                  expected[lane]);
+      }
+    };
+
+    std::array<std::uint64_t, 4> mul_expected, add_expected, sub_expected;
+    for (std::uint64_t lane{}; lane < 4; ++lane) {
+      const std::uint64_t expected{
+          is_montgomery
+              ? modmul_type::to_montgomery(mul_mod(a[lane], b[lane], N))
+              : mul_mod(a[lane], b[lane], N)};
+      mul_expected[lane] = expected;
+      add_expected[lane] =
+          is_montgomery
+              ? modmul_type::to_montgomery(add_mod(a[lane], b[lane], N))
+              : add_mod(a[lane], b[lane], N);
+      sub_expected[lane] =
+          is_montgomery
+              ? modmul_type::to_montgomery(sub_mod(a[lane], b[lane], N))
+              : sub_mod(a[lane], b[lane], N);
+    }
+    check_lanes(modmul_type::multiply_normalize(va, vb), mul_expected);
+    check_lanes(modmul_type::multiply(va, vb), mul_expected, true);
+    check_lanes(modmul_type::add(va, vb), add_expected);
+    check_lanes(modmul_type::subtract(va, vb), sub_expected);
+
+    {
+      __m256i x0{va}, x1{vb};
+      modmul_type::butterfly_forward(x0, x1);
+      check_lanes(x0, add_expected);
+      check_lanes(x1, sub_expected);
+    }
+
+    {
+      __m256i x0{va}, x1{vb};
+      modmul_type::butterfly_forward(x0, x1, vw, vwp);
+      std::array<std::uint64_t, 4> expected1;
+      for (std::uint64_t lane{}; lane < 4; ++lane) {
+        const std::uint64_t product{
+            mul_mod(sub_mod(a[lane], b[lane], N), w[lane], N)};
+        expected1[lane] =
+            is_montgomery ? modmul_type::to_montgomery(product) : product;
+      }
+      check_lanes(x0, add_expected);
+      check_lanes(x1, expected1);
+    }
+
+    {
+      __m256i x0{va}, x1{vb};
+      modmul_type::butterfly_forward(x0, x1, vw, vwp, vw1, vw1p);
+      std::array<std::uint64_t, 4> expected0, expected1;
+      for (std::uint64_t lane{}; lane < 4; ++lane) {
+        const std::uint64_t p0{
+            mul_mod(add_mod(a[lane], b[lane], N), w[lane], N)};
+        const std::uint64_t p1{
+            mul_mod(sub_mod(a[lane], b[lane], N), w1[lane], N)};
+        expected0[lane] = is_montgomery ? modmul_type::to_montgomery(p0) : p0;
+        expected1[lane] = is_montgomery ? modmul_type::to_montgomery(p1) : p1;
+      }
+      check_lanes(x0, expected0);
+      check_lanes(x1, expected1);
+    }
+
+    {
+      __m256i x0{va}, x1{vb};
+      modmul_type::butterfly_inverse(x0, x1, vw, vwp);
+      std::array<std::uint64_t, 4> expected0, expected1;
+      for (std::uint64_t lane{}; lane < 4; ++lane) {
+        const std::uint64_t bw{mul_mod(b[lane], w[lane], N)};
+        const std::uint64_t p0{add_mod(a[lane], bw, N)};
+        const std::uint64_t p1{sub_mod(a[lane], bw, N)};
+        expected0[lane] = is_montgomery ? modmul_type::to_montgomery(p0) : p0;
+        expected1[lane] = is_montgomery ? modmul_type::to_montgomery(p1) : p1;
+      }
+      check_lanes(x0, expected0);
+      check_lanes(x1, expected1);
+    }
+  }
 }
 
 template <class modmul_type, bool is_montgomery>
@@ -132,6 +265,8 @@ void verify_modmul(const std::uint64_t N, const std::uint64_t seed) {
       EXPECT_EQ(lane0(x1), expected1);
     }
   }
+
+  verify_modmul_lanes<modmul_type, is_montgomery>(N, seed + UINT64_C(1000003));
 }
 
 constexpr std::uint64_t modulus_62{UINT64_C(0x3a00'0000'0000'0001)};

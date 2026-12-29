@@ -152,7 +152,11 @@ if(SVENTT_AVX2_BUILD)
     iterative-avx2-radix2-two10
     iterative-avx2-radix2-non-friendly-two10
     iterative-avx2-radix4-two12
+    iterative-avx2-radix4-mf63-two12
+    iterative-avx2-radix4-p64-two12
     iterative-avx2-radix8-two12
+    iterative-avx2-radix8-mf63-two12
+    iterative-avx2-radix8-p64-two12
     iterative-avx2-extended-harvey-radix4-two10
     iterative-avx2-extended-harvey-radix4-two12
     iterative-avx2-extended-harvey-radix48-two13
