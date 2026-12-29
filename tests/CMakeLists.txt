@@ -25,6 +25,11 @@ target_compile_options(test-modulus PRIVATE -fopenmp)
 target_link_libraries(test-modulus Boost::boost GTest::gtest_main)
 gtest_discover_tests(test-modulus)
 
+add_executable(test-modmul-scalar test-modmul-scalar.cpp)
+target_compile_options(test-modmul-scalar PRIVATE -fopenmp)
+target_link_libraries(test-modmul-scalar Boost::boost GTest::gtest_main)
+gtest_discover_tests(test-modmul-scalar)
+
 if(SVENTT_SVE_BUILD)
   add_executable(bench-stream-cmg bench-stream-cmg.cpp)
   target_compile_options(bench-stream-cmg PRIVATE -fopenmp)

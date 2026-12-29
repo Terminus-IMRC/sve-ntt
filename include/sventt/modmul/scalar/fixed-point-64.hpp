@@ -39,6 +39,14 @@ public:
     return bp;
   }
 
+  /* Recover b from the precomputation computed by precompute<true>(b). */
+  static std::uint64_t reconstruct(const std::uint64_t bp) {
+    constexpr std::uint64_t N{modulus_type::get_modulus()};
+    const unsigned __int128 product{static_cast<unsigned __int128>(bp) * N};
+    return static_cast<std::uint64_t>(product >> 64) +
+           (static_cast<std::uint64_t>(product) != 0);
+  }
+
   /* Note: The optional correction is only performed for precomputed value. */
   template <bool do_correction = true>
   static std::uint64_t multiply(const std::uint64_t a, const std::uint64_t b) {
