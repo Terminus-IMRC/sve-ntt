@@ -160,6 +160,10 @@ do not use exclusive `#elif` selection for
   broadcast vector in a named variable and reuse it.
 - Follow IEEE style in prose and comments: spell out small numbers
   (for example, write "four 64-bit lanes", not "4 64-bit lanes").
+- Respect the style and naming conventions of surrounding code in all
+  languages, including blank-line placement, indentation, and small syntactic
+  details such as spacing around shell redirections (`>/path`, `>>/path`).
+  Avoid reformatting unrelated code while editing.
 - Separate semantic groups of statements with a blank line. For example,
   separate load, transpose/compute, and store blocks, or separate stages of
   a shuffle/transpose. Keep closely related statements together.
@@ -176,5 +180,6 @@ do not use exclusive `#elif` selection for
   clang-format.
 - Add SPDX file tags to new files (`Apache-2.0`, copyright holder).
 - Follow `CONTRIBUTING.md`; include `Signed-off-by` in commits.
-- Keep commits small and logical. Use the project's
+- Keep changes and commits small and scoped to a single functional unit; do
+  not mix unrelated fixes, features, or refactors. Use the project's
   `<component>: <summary>` commit subject style.
