@@ -73,6 +73,11 @@ if(SVENTT_SVE_BUILD)
   target_link_libraries(bench-transpose ${SVENTT_LINK_LIBRARIES}
                         benchmark::benchmark_main)
   add_test(NAME bench-transpose COMMAND bench-transpose)
+
+  add_executable(bench-modmul-sve bench-modmul-sve.cpp)
+  target_compile_options(bench-modmul-sve PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(bench-modmul-sve ${SVENTT_LINK_LIBRARIES}
+                        benchmark::benchmark)
 endif()
 
 if(SVENTT_ASIMD_BUILD)
@@ -87,6 +92,11 @@ if(SVENTT_ASIMD_BUILD)
   target_link_libraries(test-transpose-asimd ${SVENTT_LINK_LIBRARIES}
                         GTest::gtest_main)
   add_test(NAME test-transpose-asimd COMMAND test-transpose-asimd)
+
+  add_executable(bench-modmul-asimd bench-modmul-asimd.cpp)
+  target_compile_options(bench-modmul-asimd PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(bench-modmul-asimd ${SVENTT_LINK_LIBRARIES}
+                        benchmark::benchmark)
 endif()
 
 add_executable(bench-lazy-ntt bench-lazy-ntt.cpp)
@@ -124,6 +134,11 @@ if(SVENTT_AVX512_BUILD)
   target_link_libraries(test-transpose-avx512 ${SVENTT_LINK_LIBRARIES}
                         GTest::gtest_main)
   add_test(NAME test-transpose-avx512 COMMAND test-transpose-avx512)
+
+  add_executable(bench-modmul-avx512 bench-modmul-avx512.cpp)
+  target_compile_options(bench-modmul-avx512 PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(bench-modmul-avx512 ${SVENTT_LINK_LIBRARIES}
+                        benchmark::benchmark)
 endif()
 
 set(ntt_test_list
