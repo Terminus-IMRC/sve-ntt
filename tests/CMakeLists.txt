@@ -25,6 +25,28 @@ target_compile_options(test-modulus PRIVATE -fopenmp)
 target_link_libraries(test-modulus Boost::boost GTest::gtest_main)
 gtest_discover_tests(test-modulus)
 
+add_executable(test-inverse-fusion test-inverse-fusion.cpp)
+target_compile_options(test-inverse-fusion PRIVATE ${SVENTT_CXX_FLAGS})
+target_link_libraries(test-inverse-fusion ${SVENTT_LINK_LIBRARIES}
+                      GTest::gtest_main)
+add_test(NAME test-inverse-fusion COMMAND test-inverse-fusion)
+
+add_executable(test-lazy-ntt test-lazy-ntt.cpp)
+target_compile_options(test-lazy-ntt PRIVATE ${SVENTT_CXX_FLAGS})
+target_link_libraries(test-lazy-ntt ${SVENTT_LINK_LIBRARIES}
+                      GTest::gtest_main)
+add_test(NAME test-lazy-ntt COMMAND test-lazy-ntt)
+
+add_executable(bench-modmul-scalar bench-modmul-scalar.cpp)
+target_compile_options(bench-modmul-scalar PRIVATE ${SVENTT_CXX_FLAGS})
+target_link_libraries(bench-modmul-scalar ${SVENTT_LINK_LIBRARIES}
+                      benchmark::benchmark)
+
+add_executable(test-extended-harvey test-extended-harvey.cpp)
+target_compile_options(test-extended-harvey PRIVATE -fopenmp)
+target_link_libraries(test-extended-harvey Boost::boost GTest::gtest_main)
+gtest_discover_tests(test-extended-harvey)
+
 if(SVENTT_SVE_BUILD)
   add_executable(bench-stream-cmg bench-stream-cmg.cpp)
   target_compile_options(bench-stream-cmg PRIVATE -fopenmp)
@@ -52,6 +74,10 @@ if(SVENTT_ASIMD_BUILD)
   add_test(NAME test-transpose-asimd COMMAND test-transpose-asimd)
 endif()
 
+add_executable(bench-lazy-ntt bench-lazy-ntt.cpp)
+target_compile_options(bench-lazy-ntt PRIVATE ${SVENTT_CXX_FLAGS})
+target_link_libraries(bench-lazy-ntt ${SVENTT_LINK_LIBRARIES})
+
 if(SVENTT_AVX2_BUILD)
   add_executable(test-modmul-avx2 test-modmul-avx2.cpp)
   target_compile_options(test-modmul-avx2 PRIVATE ${SVENTT_CXX_FLAGS})
@@ -64,6 +90,11 @@ if(SVENTT_AVX2_BUILD)
   target_link_libraries(test-transpose-avx2 ${SVENTT_LINK_LIBRARIES}
                         GTest::gtest_main)
   add_test(NAME test-transpose-avx2 COMMAND test-transpose-avx2)
+
+  add_executable(bench-modmul-avx2 bench-modmul-avx2.cpp)
+  target_compile_options(bench-modmul-avx2 PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(bench-modmul-avx2 ${SVENTT_LINK_LIBRARIES}
+                        benchmark::benchmark)
 endif()
 
 if(SVENTT_AVX512_BUILD)
@@ -87,6 +118,9 @@ set(ntt_test_list
     iterative-scalar-radix24-two11
     iterative-scalar-radix8-two12
     iterative-scalar-radix248-two13
+    iterative-scalar-extended-harvey-radix4-two10
+    iterative-scalar-extended-harvey-radix48-two13
+    iterative-scalar-extended-harvey-radix8-two12
     recursive-scalar-radix2-two5
     recursive-scalar-radix24-two11
     recursive-scalar-radix248-two13
@@ -124,6 +158,10 @@ if(SVENTT_AVX2_BUILD)
     iterative-avx2-radix8-two12
     iterative-avx2-radix8-mf63-two12
     iterative-avx2-radix8-p64-two12
+    iterative-avx2-extended-harvey-radix4-two10
+    iterative-avx2-extended-harvey-radix4-two12
+    iterative-avx2-extended-harvey-radix48-two13
+    iterative-avx2-extended-harvey-radix8-two12
     recursive-avx2-radix248-two13
     recursive-avx2-fourstep-two13
     recursive-avx2-blocked-two13)

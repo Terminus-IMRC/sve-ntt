@@ -31,6 +31,9 @@ public:
   static constexpr std::uint64_t get_n(void) { return n; }
 
   static_assert(n >= get_radix());
+  static_assert(inverse_factor == 1 || n == get_radix(),
+                "Multiplying by inverse factor in intermediate layer is not "
+                "supported");
 
   template <class vector_type> static void prepare_forward(vector_type &aux) {
     const auto precompute{[&](const std::uint64_t num_elements,
@@ -155,10 +158,6 @@ public:
       }
     }};
 
-    if (n != get_radix() && inverse_factor != 1) {
-      throw std::invalid_argument{"Multiplying by inverse factor in "
-                                  "intermediate layer is not supported"};
-    }
     if (n / 2 >= cntd) {
       if (!store_precomputation) {
         for (std::uint64_t omega : {

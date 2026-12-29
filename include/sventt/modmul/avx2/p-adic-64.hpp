@@ -27,6 +27,15 @@ public:
     return modulus_type::multiply(b, modulus_type::invert(-N));
   }
 
+  static __m256i to_montgomery(const __m256i b) noexcept {
+    constexpr std::uint64_t R_mod_N{static_cast<std::uint64_t>(
+        (static_cast<unsigned __int128>(UINT64_C(1)) << 64) %
+        modulus_type::get_modulus())};
+    constexpr std::uint64_t R2_mod_N{modulus_type::multiply(R_mod_N, R_mod_N)};
+    const __m256i R2{avx2::set1(R2_mod_N)};
+    return multiply_normalize(b, R2, precompute(R2));
+  }
+
   static __m256i from_montgomery(const __m256i b) noexcept {
     constexpr std::uint64_t N{modulus_type::get_modulus()};
     constexpr std::uint64_t N_inv{modulus_type::get_montgomery_inverse()};

@@ -14,7 +14,8 @@
 
 namespace sventt {
 
-template <class modmul_type_, std::uint64_t m, class inner_kernel_type_>
+template <class modmul_type_, std::uint64_t m, class inner_kernel_type_,
+          std::uint64_t inverse_factor = 1>
 class GenericScalarLayer {
 
 public:
@@ -141,14 +142,16 @@ public:
                                    const std::uint64_t stride_dst,
                                    const std::uint64_t stride_src) {
     constexpr std::uint64_t N{modulus_type::get_modulus()};
-    constexpr std::uint64_t unity{modmul_type::to_montgomery(1)};
+    constexpr std::uint64_t inverse_scale{modmul_type::to_montgomery(
+        inverse_factor == 1 ? UINT64_C(1)
+                            : modulus_type::invert(inverse_factor))};
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
 
     for (std::uint64_t j{j_start}; j < j_end; ++j) {
       const std::uint64_t omega_j{
           pointer_utility::get<std::uint64_t>(aux + 8 * j)};
       const std::uint64_t omega_j_precomp{modmul_type::precompute(omega_j)};
-      std::uint64_t omega_ij{unity};
+      std::uint64_t omega_ij{inverse_scale};
       for (std::uint64_t i{}; i < m / inner_m; ++i) {
         dst[stride_dst * j + i] =
             modmul_type::multiply(src[stride_src * j + i], omega_ij);
