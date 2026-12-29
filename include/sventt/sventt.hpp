@@ -4,15 +4,21 @@
 #ifndef SVENTT_HPP_INCLUDED
 #define SVENTT_HPP_INCLUDED
 
+#include "sventt/lazy.hpp"
 #include "sventt/modulus.hpp"
 #include "sventt/utility.hpp"
 #include "sventt/vector.hpp"
 #include "sventt/wrapper.hpp"
 
 #include "sventt/modmul/scalar/fixed-point-64.hpp"
+#include "sventt/modmul/scalar/lazy-fixed-point-64.hpp"
+#include "sventt/modmul/scalar/lazy-p-adic-64.hpp"
 #include "sventt/modmul/scalar/p-adic-64.hpp"
 
 #include "sventt/layer/scalar/generic.hpp"
+#include "sventt/layer/scalar/lazy-radix-eight.hpp"
+#include "sventt/layer/scalar/lazy-radix-four.hpp"
+#include "sventt/layer/scalar/lazy-radix-two.hpp"
 #include "sventt/layer/scalar/radix-eight.hpp"
 #include "sventt/layer/scalar/radix-four.hpp"
 #include "sventt/layer/scalar/radix-two.hpp"
@@ -74,11 +80,17 @@
 #include "sventt/transposition/avx2/in-register.hpp"
 
 #include "sventt/modmul/avx2/fixed-point-64.hpp"
+#include "sventt/modmul/avx2/lazy-fixed-point-64.hpp"
+#include "sventt/modmul/avx2/lazy-montgomery-friendly-p-adic-64.hpp"
+#include "sventt/modmul/avx2/lazy-p-adic-64.hpp"
 #include "sventt/modmul/avx2/p-adic-64.hpp"
 #include "sventt/modmul/avx2/p-adic-interleave-64.hpp"
 
 #include "sventt/layer/avx2/blocked-generic.hpp"
 #include "sventt/layer/avx2/generic.hpp"
+#include "sventt/layer/avx2/lazy-radix-eight.hpp"
+#include "sventt/layer/avx2/lazy-radix-four.hpp"
+#include "sventt/layer/avx2/lazy-radix-two.hpp"
 #include "sventt/layer/avx2/radix-eight.hpp"
 #include "sventt/layer/avx2/radix-four.hpp"
 #include "sventt/layer/avx2/radix-two.hpp"
