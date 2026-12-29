@@ -25,7 +25,7 @@ namespace sventt {
 template <class modmul_type_, std::uint64_t m, class inner_kernel_type_,
           std::uint64_t buffer_padding_elements,
           std::uint64_t twiddle_unroll_count, class transposition_type,
-          bool transpose_in_place = false>
+          bool transpose_in_place = false, std::uint64_t inverse_factor = 1>
 class GenericAVX512Layer {
   static constexpr std::uint64_t cntd{avx512::cntd};
 
@@ -328,13 +328,21 @@ public:
     if (m / inner_m % cntd != 0) {
       throw std::invalid_argument{"AVX-512 vector length is too large"};
     }
+    std::uint64_t inverse_scale{1};
+    if constexpr (inverse_factor != 1) {
+      inverse_scale = modulus_type::invert(inverse_factor);
+    }
     for (std::uint64_t j{}; j < inner_m; ++j) {
       const std::uint64_t omega_j{modulus_type::power(
           omega_m, bitreverse(j) >> (65 - std::bit_width(inner_m)))};
       std::uint64_t omega_ij;
       omega_ij = modulus_type::power(omega_j, cntd);
       precompute(1, omega_ij, {}, false);
-      omega_ij = omega_j;
+      if constexpr (inverse_factor == 1) {
+        omega_ij = omega_j;
+      } else {
+        omega_ij = modulus_type::multiply(omega_j, inverse_scale);
+      }
       precompute(cntd - 1, omega_ij, omega_j, false);
     }
 
@@ -356,7 +364,9 @@ public:
                                    const std::uint64_t j_end,
                                    const std::uint64_t stride_dst,
                                    const std::uint64_t stride_src) {
-    constexpr std::uint64_t unity{modmul_type::to_montgomery(1)};
+    constexpr std::uint64_t inverse_scale{modmul_type::to_montgomery(
+        inverse_factor == 1 ? UINT64_C(1)
+                            : modulus_type::invert(inverse_factor))};
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
     const std::uint64_t *aux{reinterpret_cast<const std::uint64_t *>(aux_arg)};
 
@@ -364,7 +374,7 @@ public:
       __m512i omega_ij{avx512::load(&aux[cntd * j])};
       const __m512i omega_j_cntd{avx512::dup_lane0(omega_ij)};
       const __m512i omega_j_cntd_precomp{modmul_type::precompute(omega_j_cntd)};
-      omega_ij = avx512::set_lane0(omega_ij, unity);
+      omega_ij = avx512::set_lane0(omega_ij, inverse_scale);
 
       for (std::uint64_t i{}; i < m / inner_m; i += cntd) {
         __m512i t;
