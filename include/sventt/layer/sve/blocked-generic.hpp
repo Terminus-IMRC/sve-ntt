@@ -232,7 +232,7 @@ public:
                                               buffer_type &buffer_arg) {
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
 
-    aux_arg += 8 * cntd * inner_m;
+    aux_arg += 16 * m;
     const std::byte *aux;
     {
       const std::uint64_t aux_size{
