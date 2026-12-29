@@ -25,6 +25,12 @@ target_compile_options(test-modulus PRIVATE -fopenmp)
 target_link_libraries(test-modulus Boost::boost GTest::gtest_main)
 gtest_discover_tests(test-modulus)
 
+add_executable(test-inverse-fusion test-inverse-fusion.cpp)
+target_compile_options(test-inverse-fusion PRIVATE ${SVENTT_CXX_FLAGS})
+target_link_libraries(test-inverse-fusion ${SVENTT_LINK_LIBRARIES}
+                      GTest::gtest_main)
+add_test(NAME test-inverse-fusion COMMAND test-inverse-fusion)
+
 add_executable(test-lazy-ntt test-lazy-ntt.cpp)
 target_compile_options(test-lazy-ntt PRIVATE ${SVENTT_CXX_FLAGS})
 target_link_libraries(test-lazy-ntt ${SVENTT_LINK_LIBRARIES} GTest::gtest_main)

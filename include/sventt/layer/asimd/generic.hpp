@@ -26,7 +26,7 @@ namespace sventt {
 template <class modmul_type_, std::uint64_t m, class inner_kernel_type_,
           std::uint64_t buffer_padding_elements,
           std::uint64_t twiddle_unroll_count, class transposition_type,
-          bool transpose_in_place = false>
+          bool transpose_in_place = false, std::uint64_t inverse_factor = 1>
 class GenericASIMDLayer {
   static constexpr std::uint64_t cntd{asimd::cntd};
 
@@ -38,15 +38,16 @@ public:
 private:
   template <class vector_type>
   static void append_twiddle_table(vector_type &aux,
-                                   const std::uint64_t omega_m) {
+                                   const std::uint64_t omega_m,
+                                   const std::uint64_t scale = 1) {
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
     constexpr std::uint64_t len{m / inner_m};
-    constexpr std::uint64_t unity{modmul_type::to_montgomery(1)};
 
     for (std::uint64_t j{}; j < inner_m; ++j) {
       const std::uint64_t omega_j{modulus_type::power(
           omega_m, bitreverse(j) >> (65 - std::bit_width(inner_m)))};
-      const std::uint64_t omega_j_mont{modmul_type::to_montgomery(omega_j)};
+      const std::uint64_t omega_j_scaled{
+          scale == 1 ? omega_j : modulus_type::multiply(omega_j, scale)};
       const std::uint64_t omega_j_sq{modulus_type::power(omega_j, cntd)};
       const std::uint64_t omega_j_sq_mont{
           modmul_type::to_montgomery(omega_j_sq)};
@@ -54,8 +55,8 @@ private:
       const uint64x2_t factor_precomp{modmul_type::precompute(factor)};
 
       uint64x2_t w{vdupq_n_u64(0)};
-      w = vsetq_lane_u64(unity, w, 0);
-      w = vsetq_lane_u64(omega_j_mont, w, 1);
+      w = vsetq_lane_u64(modmul_type::to_montgomery(scale), w, 0);
+      w = vsetq_lane_u64(modmul_type::to_montgomery(omega_j_scaled), w, 1);
       for (std::uint64_t i{}; i < len; i += cntd) {
         const uint64x2_t wp{modmul_type::precompute(w)};
         aux.push_back(vgetq_lane_u64(w, 0));
@@ -311,7 +312,12 @@ public:
     if (m / inner_m % cntd != 0) {
       throw std::invalid_argument{"ASIMD vector length is too large"};
     }
-    append_twiddle_table(aux, modulus_type::get_root_inverse(m));
+    if constexpr (inverse_factor == 1) {
+      append_twiddle_table(aux, modulus_type::get_root_inverse(m));
+    } else {
+      const std::uint64_t scale{modulus_type::invert(inverse_factor)};
+      append_twiddle_table(aux, modulus_type::get_root_inverse(m), scale);
+    }
 
     /* aux size, to be corrected later */
     aux.template push_back<std::uint64_t>({});

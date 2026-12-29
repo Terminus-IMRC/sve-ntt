@@ -25,7 +25,7 @@ namespace sventt {
 template <class modmul_type_, std::uint64_t m, class inner_kernel_type_,
           std::uint64_t buffer_padding_elements,
           std::uint64_t twiddle_unroll_count, class transposition_type,
-          bool transpose_in_place = false>
+          bool transpose_in_place = false, std::uint64_t inverse_factor = 1>
 class GenericAVX2Layer {
   static constexpr std::uint64_t cntd{avx2::cntd};
 
@@ -90,6 +90,36 @@ private:
       std::uint64_t lanes[cntd];
       for (std::uint64_t i{}; i < cntd; ++i) {
         lanes[i] = modmul_type::to_montgomery(omega_lane);
+        omega_lane = modulus_type::multiply(omega_lane, omega_j);
+      }
+
+      __m256i w{avx2::load(lanes)};
+      for (std::uint64_t i{}; i < num_columns; i += cntd) {
+        push_vector(aux, w);
+        push_vector(aux, modmul_type::precompute(w));
+        w = modmul_type::multiply_normalize(w, step, step_precomp);
+      }
+    }
+  }
+
+  template <class vector_type>
+  static void prepare_twiddles_scaled(vector_type &aux,
+                                      const std::uint64_t omega_m,
+                                      const std::uint64_t scale) {
+    constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
+    constexpr std::uint64_t num_columns{m / inner_m};
+    for (std::uint64_t j{}; j < inner_m; ++j) {
+      const std::uint64_t omega_j{modulus_type::power(
+          omega_m, bitreverse(j) >> (65 - std::bit_width(inner_m)))};
+      const std::uint64_t step_scalar{modulus_type::power(omega_j, cntd)};
+      const __m256i step{avx2::set1(modmul_type::to_montgomery(step_scalar))};
+      const __m256i step_precomp{modmul_type::precompute(step)};
+
+      std::uint64_t omega_lane{1};
+      std::uint64_t lanes[cntd];
+      for (std::uint64_t i{}; i < cntd; ++i) {
+        lanes[i] = modmul_type::to_montgomery(
+            modulus_type::multiply(omega_lane, scale));
         omega_lane = modulus_type::multiply(omega_lane, omega_j);
       }
 
@@ -278,7 +308,12 @@ public:
     if (m / inner_m % cntd != 0) {
       throw std::invalid_argument{"AVX2 vector length is too large"};
     }
-    prepare_twiddles(aux, omega_m);
+    if constexpr (inverse_factor == 1) {
+      prepare_twiddles(aux, omega_m);
+    } else {
+      const std::uint64_t scale{modulus_type::invert(inverse_factor)};
+      prepare_twiddles_scaled(aux, omega_m, scale);
+    }
 
     /* aux size, to be corrected later */
     aux.template push_back<std::uint64_t>({});
