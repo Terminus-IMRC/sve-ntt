@@ -24,7 +24,8 @@ namespace sventt {
 template <class modmul_type_, std::uint64_t m, class inner_kernel_type_,
           std::uint64_t block_padding_elements,
           std::uint64_t twiddle_unroll_count, std::uint64_t block_rows,
-          class transposition_type, bool fuse_twiddle = false>
+          class transposition_type, std::uint64_t inverse_factor = 1,
+          bool fuse_twiddle = false>
 class BlockedGenericAVX2Layer {
   static constexpr std::uint64_t cntd{avx2::cntd};
   static constexpr std::uint64_t twiddle_values{2 * m};
@@ -37,7 +38,8 @@ public:
 private:
   using generic_layer_type =
       GenericAVX2Layer<modmul_type, m, inner_kernel_type,
-                       block_padding_elements, twiddle_unroll_count, void>;
+                       block_padding_elements, twiddle_unroll_count, void,
+                       false, inverse_factor>;
 
 public:
   static constexpr std::uint64_t get_m(void) { return m; }

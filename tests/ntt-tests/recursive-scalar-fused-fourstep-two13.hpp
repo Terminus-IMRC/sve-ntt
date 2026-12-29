@@ -28,7 +28,7 @@ using inner_row_kernel_type = sventt::IterativeNTT<
 using kernel_type = sventt::RecursiveNTT<
     modulus_type, m,
     sventt::GenericScalarLayer<sventt::PAdic64Scalar<modulus_type>, m,
-                               inner_column_kernel_type, true>,
+                               inner_column_kernel_type, 1, true>,
     inner_row_kernel_type, false>;
 
 const std::string name{"recursive, scalar, four-step, fused twiddle"};

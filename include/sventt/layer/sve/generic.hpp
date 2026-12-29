@@ -27,7 +27,7 @@ namespace sventt {
 template <class modmul_type_, std::uint64_t m, class inner_kernel_type_,
           std::uint64_t buffer_padding_elements,
           std::uint64_t twiddle_unroll_count, class transposition_type,
-          bool transpose_in_place = false>
+          bool transpose_in_place = false, std::uint64_t inverse_factor = 1>
 class GenericSVELayer {
 
 public:
@@ -38,7 +38,8 @@ public:
 private:
   template <class vector_type>
   static void append_twiddle_table(vector_type &aux,
-                                   const std::uint64_t omega_m) {
+                                   const std::uint64_t omega_m,
+                                   const std::uint64_t scale = 1) {
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
     constexpr std::uint64_t len{m / inner_m};
     const svbool_t ptrue{svptrue_b8()};
@@ -54,7 +55,8 @@ private:
       std::array<std::uint64_t, cntd> initial;
       std::uint64_t omega{1};
       for (std::uint64_t lane{}; lane < cntd; ++lane) {
-        initial[lane] = modmul_type::to_montgomery(omega);
+        initial[lane] = modmul_type::to_montgomery(
+            scale == 1 ? omega : modulus_type::multiply(omega, scale));
         omega = modulus_type::multiply(omega, omega_j);
       }
 
@@ -320,7 +322,12 @@ public:
     if (m / inner_m % cntd != 0) {
       throw std::invalid_argument{"SVE vector length is too large"};
     }
-    append_twiddle_table(aux, modulus_type::get_root_inverse(m));
+    if constexpr (inverse_factor == 1) {
+      append_twiddle_table(aux, modulus_type::get_root_inverse(m));
+    } else {
+      const std::uint64_t scale{modulus_type::invert(inverse_factor)};
+      append_twiddle_table(aux, modulus_type::get_root_inverse(m), scale);
+    }
 
     /* aux size, to be corrected later */
     aux.template push_back<std::uint64_t>({});

@@ -15,7 +15,7 @@
 namespace sventt {
 
 template <class modmul_type_, std::uint64_t m, class inner_kernel_type_,
-          bool fuse_twiddle = false>
+          std::uint64_t inverse_factor = 1, bool fuse_twiddle = false>
 class GenericScalarLayer {
 
 public:
@@ -181,13 +181,16 @@ public:
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
     constexpr std::uint64_t omega_m{modulus_type::get_root_inverse(m)};
     if constexpr (fuse_twiddle) {
+      constexpr std::uint64_t inverse_scale{modmul_type::to_montgomery(
+          inverse_factor == 1 ? UINT64_C(1)
+                              : modulus_type::invert(inverse_factor))};
       constexpr std::uint64_t num_columns{m / inner_m};
       std::array<std::uint64_t, inner_m> omega, omega_precomp, current;
       for (std::uint64_t j{}; j < inner_m; ++j) {
         omega[j] = modmul_type::to_montgomery(modulus_type::power(
             omega_m, bitreverse(j) >> (65 - std::bit_width(inner_m))));
         omega_precomp[j] = modmul_type::precompute(omega[j]);
-        current[j] = modmul_type::to_montgomery(1);
+        current[j] = inverse_scale;
       }
       for (std::uint64_t i{}; i < num_columns; ++i) {
         for (std::uint64_t j{}; j < inner_m; ++j) {
@@ -217,7 +220,9 @@ public:
                                    const std::uint64_t stride_dst,
                                    const std::uint64_t stride_src) {
     constexpr std::uint64_t N{modulus_type::get_modulus()};
-    constexpr std::uint64_t unity{modmul_type::to_montgomery(1)};
+    constexpr std::uint64_t inverse_scale{modmul_type::to_montgomery(
+        inverse_factor == 1 ? UINT64_C(1)
+                            : modulus_type::invert(inverse_factor))};
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
 
     if constexpr (fuse_twiddle) {
@@ -234,7 +239,7 @@ public:
         const std::uint64_t omega_j{
             pointer_utility::get<std::uint64_t>(aux + 8 * j)};
         const std::uint64_t omega_j_precomp{modmul_type::precompute(omega_j)};
-        std::uint64_t omega_ij{unity};
+        std::uint64_t omega_ij{inverse_scale};
         for (std::uint64_t i{}; i < m / inner_m; ++i) {
           dst[stride_dst * j + i] =
               modmul_type::multiply(src[stride_src * j + i], omega_ij);

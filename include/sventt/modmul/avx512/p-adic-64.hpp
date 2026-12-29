@@ -27,6 +27,15 @@ public:
     return modulus_type::multiply(b, modulus_type::invert(-N));
   }
 
+  static __m512i to_montgomery(const __m512i b) noexcept {
+    constexpr std::uint64_t R_mod_N{static_cast<std::uint64_t>(
+        (static_cast<unsigned __int128>(UINT64_C(1)) << 64) %
+        modulus_type::get_modulus())};
+    constexpr std::uint64_t R2_mod_N{modulus_type::multiply(R_mod_N, R_mod_N)};
+    const __m512i R2{avx512::set1(R2_mod_N)};
+    return multiply_normalize(b, R2, precompute(R2));
+  }
+
   /* Returns N if b is zero, but it does not seem to be problematic. */
   static __m512i from_montgomery(const __m512i b) noexcept {
     constexpr std::uint64_t N{modulus_type::get_modulus()};

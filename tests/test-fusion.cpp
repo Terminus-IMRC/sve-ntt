@@ -81,13 +81,13 @@ using scalar_friendly_row_kernel_type = sventt::IterativeNTT<
 using scalar_friendly_kernel_type = sventt::RecursiveNTT<
     modulus_friendly_type, UINT64_C(1024),
     sventt::GenericScalarLayer<scalar_modmul_friendly_type, UINT64_C(1024),
-                               scalar_friendly_column_kernel_type, true>,
+                               scalar_friendly_column_kernel_type, 1, true>,
     scalar_friendly_row_kernel_type, false>;
 
 using scalar_fixed_kernel_type = sventt::RecursiveNTT<
     modulus_friendly_type, UINT64_C(1024),
     sventt::GenericScalarLayer<scalar_modmul_fixed_type, UINT64_C(1024),
-                               scalar_friendly_column_kernel_type, true>,
+                               scalar_friendly_column_kernel_type, 1, true>,
     scalar_friendly_row_kernel_type, false>;
 
 using scalar_nonfriendly_column_kernel_type = sventt::IterativeNTT<
@@ -109,7 +109,7 @@ using scalar_nonfriendly_row_kernel_type = sventt::IterativeNTT<
 using scalar_nonfriendly_kernel_type = sventt::RecursiveNTT<
     modulus_nonfriendly_type, UINT64_C(4096),
     sventt::GenericScalarLayer<scalar_modmul_nonfriendly_type, UINT64_C(4096),
-                               scalar_nonfriendly_column_kernel_type, true>,
+                               scalar_nonfriendly_column_kernel_type, 1, true>,
     scalar_nonfriendly_row_kernel_type, false>;
 
 TEST(Fusion, ScalarFriendly) { check_kernel<scalar_friendly_kernel_type>(); }
@@ -147,7 +147,7 @@ using avx2_friendly_generic_kernel_type = sventt::RecursiveNTT<
         avx2_modmul_friendly_type, UINT64_C(2048),
         avx2_friendly_column_kernel_type, UINT64_C(8), UINT64_C(2),
         sventt::TransposeParallelAVX2InRegister<UINT64_C(8), UINT64_C(16)>,
-        false, true>,
+        false, 1, true>,
     avx2_friendly_row_kernel_type, false>;
 
 using avx2_friendly_blocked_kernel_type = sventt::RecursiveNTT<
@@ -156,7 +156,7 @@ using avx2_friendly_blocked_kernel_type = sventt::RecursiveNTT<
         avx2_modmul_friendly_type, UINT64_C(2048),
         avx2_friendly_column_kernel_type, UINT64_C(8), UINT64_C(2),
         UINT64_C(16),
-        sventt::TransposeAVX2InRegister<UINT64_C(8), UINT64_C(16)>, true>,
+        sventt::TransposeAVX2InRegister<UINT64_C(8), UINT64_C(16)>, 1, true>,
     avx2_friendly_row_kernel_type, false>;
 
 using avx2_nonfriendly_column_kernel_type = sventt::IterativeNTT<
@@ -179,7 +179,7 @@ using avx2_nonfriendly_blocked_kernel_type = sventt::RecursiveNTT<
         avx2_modmul_nonfriendly_type, UINT64_C(2048),
         avx2_nonfriendly_column_kernel_type, UINT64_C(8), UINT64_C(2),
         UINT64_C(16),
-        sventt::TransposeAVX2InRegister<UINT64_C(8), UINT64_C(16)>, true>,
+        sventt::TransposeAVX2InRegister<UINT64_C(8), UINT64_C(16)>, 1, true>,
     avx2_nonfriendly_row_kernel_type, false>;
 
 TEST(Fusion, AVX2FriendlyGeneric) {
