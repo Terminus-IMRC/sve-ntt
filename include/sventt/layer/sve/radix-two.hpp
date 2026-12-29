@@ -119,18 +119,15 @@ public:
         broadcast_and_advance(omega_n_cntd, omega_n_cntd_precomp, aux);
       }
 
-      const std::uint64_t *const aux_orig{aux};
-      for (std::uint64_t j{}; j < m; j += n) {
-        aux = aux_orig;
+      svuint64_t omega_n_i, omega_n_i_precomp;
+      for (std::uint64_t i{}; i < n / 2; i += cntd) {
+        load_or_precompute(omega_n_i, omega_n_i_precomp, i == 0, omega_n_cntd,
+                           omega_n_cntd_precomp);
 
-        svuint64_t omega_n_i, omega_n_i_precomp;
-        for (std::uint64_t i{}; i < n / 2; i += cntd) {
+        for (std::uint64_t j{}; j < m; j += n) {
           svuint64_t x0, x1;
           x0 = svld1(ptrue, &src[i + j + n / 2 * 0]);
           x1 = svld1(ptrue, &src[i + j + n / 2 * 1]);
-
-          load_or_precompute(omega_n_i, omega_n_i_precomp, i == 0, omega_n_cntd,
-                             omega_n_cntd_precomp);
 
           modmul_type::butterfly_forward(x0, x1, omega_n_i, omega_n_i_precomp);
 
@@ -285,18 +282,15 @@ public:
         broadcast_and_advance(omega_n_cntd, omega_n_cntd_precomp, aux);
       }
 
-      const std::uint64_t *const aux_orig{aux};
-      for (std::uint64_t j{}; j < m; j += n) {
-        aux = aux_orig;
+      svuint64_t omega_n_i, omega_n_i_precomp;
+      for (std::uint64_t i{}; i < n / 2; i += cntd) {
+        load_or_precompute(omega_n_i, omega_n_i_precomp, i == 0, omega_n_cntd,
+                           omega_n_cntd_precomp);
 
-        svuint64_t omega_n_i, omega_n_i_precomp;
-        for (std::uint64_t i{}; i < n / 2; i += cntd) {
+        for (std::uint64_t j{}; j < m; j += n) {
           svuint64_t x0, x1;
           x0 = svld1(ptrue, &src[i + j + n / 2 * 0]);
           x1 = svld1(ptrue, &src[i + j + n / 2 * 1]);
-
-          load_or_precompute(omega_n_i, omega_n_i_precomp, i == 0, omega_n_cntd,
-                             omega_n_cntd_precomp);
 
           modmul_type::butterfly_inverse(x0, x1, omega_n_i, omega_n_i_precomp);
 

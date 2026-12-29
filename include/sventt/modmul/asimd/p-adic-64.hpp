@@ -14,6 +14,14 @@ namespace sventt {
 
 template <class modulus_type_> class PAdic64ASIMD {
 
+  /*
+   * The interleaved reduction needs four times the modulus to fit in 64
+   * bits to avoid losing a carry from an intermediate sum.
+   */
+  static constexpr bool use_interleaved_reduction{
+      modulus_type_::get_modulus() % (UINT64_C(1) << 32) == 1 &&
+      std::bit_width(modulus_type_::get_modulus()) <= 62};
+
 public:
   using modulus_type = modulus_type_;
 
@@ -32,8 +40,8 @@ public:
     constexpr std::uint64_t N_inv{modulus_type::get_montgomery_inverse()};
     const uint64x2_t Nvec{asimd::set1(N)};
 
-    const uint64x2_t q{asimd::mullo_epu64(b, asimd::set1(N_inv))};
-    const uint64x2_t qN1{asimd::mulhi_epu64(q, Nvec)};
+    const uint64x2_t q{asimd::modular::mullo_epu64_const<N_inv>(b)};
+    const uint64x2_t qN1{asimd::modular::mulhi_epu64_const<N>(q)};
     return vsubq_u64(Nvec, qN1);
   }
 
@@ -56,7 +64,7 @@ public:
   static uint64x2_t precompute(const uint64x2_t b) noexcept {
     (void)do_correction;
     constexpr std::uint64_t N_inv{modulus_type::get_montgomery_inverse()};
-    return asimd::mullo_epu64(b, asimd::set1(N_inv));
+    return asimd::modular::mullo_epu64_const<N_inv>(b);
   }
 
   static uint64x2_t multiply(const uint64x2_t a, const uint64x2_t b) noexcept {
@@ -69,7 +77,7 @@ public:
     const uint64x2_t Nvec{asimd::set1(N)};
     const uint64x2_t q{asimd::mullo_epu64(a, bp)};
     const uint64x2_t ab1{asimd::mulhi_epu64(a, b)};
-    const uint64x2_t qN1{asimd::mulhi_epu64(q, Nvec)};
+    const uint64x2_t qN1{asimd::modular::mulhi_epu64_const<N>(q)};
     if constexpr (std::bit_width(N) <= 63) {
       return vsubq_u64(vaddq_u64(ab1, Nvec), qN1);
     } else {
@@ -79,17 +87,27 @@ public:
 
   static uint64x2_t multiply_normalize(const uint64x2_t a,
                                        const uint64x2_t b) noexcept {
-    return multiply_normalize(a, b, precompute(b));
+    if constexpr (use_interleaved_reduction) {
+      constexpr std::uint64_t N{modulus_type::get_modulus()};
+      return asimd::modular::multiply_normalize_low32_one<N>(a, b);
+    } else {
+      return multiply_normalize(a, b, precompute(b));
+    }
   }
 
   static uint64x2_t multiply_normalize(const uint64x2_t a, const uint64x2_t b,
                                        const uint64x2_t bp) noexcept {
-    constexpr std::uint64_t N{modulus_type::get_modulus()};
-    const uint64x2_t Nvec{asimd::set1(N)};
-    const uint64x2_t q{asimd::mullo_epu64(a, bp)};
-    const uint64x2_t ab1{asimd::mulhi_epu64(a, b)};
-    const uint64x2_t qN1{asimd::mulhi_epu64(q, Nvec)};
-    return asimd::modular::subtract<N>(ab1, qN1);
+    if constexpr (use_interleaved_reduction) {
+      constexpr std::uint64_t N{modulus_type::get_modulus()};
+      (void)bp;
+      return asimd::modular::multiply_normalize_low32_one<N>(a, b);
+    } else {
+      constexpr std::uint64_t N{modulus_type::get_modulus()};
+      const uint64x2_t q{asimd::mullo_epu64(a, bp)};
+      const uint64x2_t ab1{asimd::mulhi_epu64(a, b)};
+      const uint64x2_t qN1{asimd::modular::mulhi_epu64_const<N>(q)};
+      return asimd::modular::subtract<N>(ab1, qN1);
+    }
   }
 
   static void butterfly_forward(uint64x2_t &x0, uint64x2_t &x1) noexcept {

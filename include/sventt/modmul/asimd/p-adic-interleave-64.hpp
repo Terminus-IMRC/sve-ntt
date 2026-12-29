@@ -62,26 +62,7 @@ public:
   }
 
   static uint64x2_t multiply(const uint64x2_t a, const uint64x2_t b) noexcept {
-    const uint64x2_t Nvec{asimd::set1(N)};
-    const uint64x2_t N1{vshrq_n_u64(Nvec, 32)};
-    const uint64x2_t a1{vshrq_n_u64(a, 32)};
-    const uint64x2_t b1{vshrq_n_u64(b, 32)};
-    const uint64x2_t a0b0{asimd::mul_epu32(a, b)};
-    const uint64x2_t a1b0{asimd::mul_epu32(a1, b)};
-    const uint64x2_t a0b1{asimd::mul_epu32(a, b1)};
-    const uint64x2_t a1b1{asimd::mul_epu32(a1, b1)};
-
-    uint64x2_t c{
-        vsubq_u64(vaddq_u64(vaddq_u64(vshrq_n_u64(a0b0, 32), Nvec), a0b1),
-                  asimd::mul_epu32(a0b0, N1))};
-    if constexpr (std::bit_width(N) >= 63) {
-      c = asimd::min_epu64(c, vsubq_u64(c, Nvec));
-    }
-    c = vaddq_u64(c, a1b0);
-    c = vaddq_u64(vaddq_u64(vshrq_n_u64(c, 32), Nvec),
-                  vsubq_u64(a1b1, asimd::mul_epu32(c, N1)));
-    c = asimd::min_epu64(c, vsubq_u64(c, Nvec));
-    return c;
+    return asimd::modular::multiply_normalize_low32_one<N>(a, b);
   }
 
   static uint64x2_t multiply(const uint64x2_t a, const uint64x2_t b,
