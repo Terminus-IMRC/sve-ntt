@@ -156,21 +156,44 @@ public:
 
   class buffer_type {
 
-    PageMemory<std::uint64_t> buffer{
+    static constexpr std::uint64_t length{
         transpose_in_place
             ? 0
             : ((inner_kernel_type::get_m() + buffer_padding_elements) *
                    (m / inner_kernel_type::get_m()) -
-               buffer_padding_elements),
-        m >= (std::uint64_t{1} << 18)};
+               buffer_padding_elements)};
+
+    PageMemory<std::uint64_t> buffer;
+
+    static std::vector<PageMemory<std::uint64_t>> &cache(void) {
+      static thread_local std::vector<PageMemory<std::uint64_t>> buffers;
+      return buffers;
+    }
 
   public:
+    buffer_type(void) {
+      auto &pool{cache()};
+      if (!pool.empty() && pool.back().size() == length) {
+        buffer = std::move(pool.back());
+        pool.pop_back();
+      } else {
+        if (pool.capacity() == 0) {
+          pool.reserve(4);
+        }
+        buffer.reset(length, m >= (std::uint64_t{1} << 18));
+      }
+    }
+
+    ~buffer_type(void) { cache().push_back(std::move(buffer)); }
+
     decltype(buffer) &get(void) { return buffer; }
 
     void touch_pages_cyclically(void) {
-      const std::uint64_t page_size{(m >= (std::uint64_t{1} << 18))
-                                        ? (std::uint64_t{1} << 21)
-                                        : (std::uint64_t{1} << 16)};
+      if (m < (std::uint64_t{1} << 18)) {
+        return;
+      }
+
+      constexpr std::uint64_t page_size{std::uint64_t{1} << 21};
 
 /* TODO: Take the number of NUMA domains as an argument. */
 #pragma omp parallel
