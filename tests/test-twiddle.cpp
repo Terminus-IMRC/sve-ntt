@@ -86,6 +86,14 @@ using ScalarKernel = sventt::RecursiveNTT<
                                false, mode>,
     ScalarRow16, true>;
 
+template <class modmul_type, sventt::TwiddleTableMode mode, bool fuse>
+using ScalarOuterInverseKernel = sventt::RecursiveNTT<
+    modulus_type, UINT64_C(1) << 11,
+    sventt::GenericScalarLayer<modmul_type, UINT64_C(1) << 11,
+                               ScalarInnerColumn128<UINT64_C(1)>,
+                               UINT64_C(1) << 11, fuse, mode>,
+    ScalarRow16, false>;
+
 #ifdef __AVX2__
 using avx2_friendly_type = sventt::MontgomeryFriendlyPAdic64AVX2<modulus_type>;
 using avx2_padic_type = sventt::PAdic64AVX2<modulus_type>;
@@ -100,6 +108,15 @@ using AVX2Kernel = sventt::RecursiveNTT<
                              false, 1, false, mode>,
     Row16AVX2<modmul_type>, true>;
 
+template <class modmul_type, sventt::TwiddleTableMode mode, bool fuse>
+using AVX2OuterInverseKernel = sventt::RecursiveNTT<
+    modulus_type, UINT64_C(1) << 11,
+    sventt::GenericAVX2Layer<modmul_type, UINT64_C(1) << 11,
+                             InnerColumn128<modmul_type, UINT64_C(1)>, 8, 2,
+                             sventt::TransposeParallelAVX2InRegister<8, 4>,
+                             false, UINT64_C(1) << 11, fuse, mode>,
+    Row16AVX2<modmul_type>, false>;
+
 template <class modmul_type, sventt::TwiddleTableMode mode>
 using BlockedAVX2Kernel = sventt::RecursiveNTT<
     modulus_type, UINT64_C(1) << 13,
@@ -108,6 +125,15 @@ using BlockedAVX2Kernel = sventt::RecursiveNTT<
         InnerColumn128<modmul_type, UINT64_C(1) << 13>, 8, 2, 64,
         sventt::TransposeAVX2InRegister<8, 64>, 1, false, mode>,
     Row64AVX2<modmul_type>, true>;
+
+template <class modmul_type, sventt::TwiddleTableMode mode>
+using BlockedOuterInverseKernel = sventt::RecursiveNTT<
+    modulus_type, UINT64_C(1) << 13,
+    sventt::BlockedGenericAVX2Layer<
+        modmul_type, UINT64_C(1) << 13,
+        InnerColumn128<modmul_type, UINT64_C(1)>, 8, 2, 64,
+        sventt::TransposeAVX2InRegister<8, 64>, UINT64_C(1) << 13, false, mode>,
+    Row64AVX2<modmul_type>, false>;
 
 template <class modmul_type, bool store_multiplier>
 using AVX2RadixKernel = sventt::IterativeNTT<
@@ -154,6 +180,24 @@ TEST(TwiddleCompression, ScalarFixedPrecomputedOnly) {
   verify_kernel<ScalarKernel<scalar_fixed_type,
                              sventt::TwiddleTableMode::precomputed_only>>(
       "scalar fixed precomputed_only");
+}
+
+TEST(TwiddleCompression, ScalarOuterInverseFull) {
+  verify_kernel<ScalarOuterInverseKernel<
+      scalar_padic_type, sventt::TwiddleTableMode::full, false>>(
+      "scalar outer inverse full");
+}
+
+TEST(TwiddleCompression, ScalarOuterInversePrecomputedOnly) {
+  verify_kernel<ScalarOuterInverseKernel<
+      scalar_padic_type, sventt::TwiddleTableMode::precomputed_only, false>>(
+      "scalar outer inverse precomputed_only");
+}
+
+TEST(TwiddleCompression, ScalarOuterInverseFused) {
+  verify_kernel<ScalarOuterInverseKernel<
+      scalar_padic_type, sventt::TwiddleTableMode::row_factor, true>>(
+      "scalar outer inverse fused");
 }
 
 #ifdef __AVX2__
@@ -223,5 +267,23 @@ TEST(TwiddleCompression, RadixPrecomputedOnlyFixed) {
 TEST(TwiddleCompression, RadixPrecomputedOnlyFriendly) {
   verify_kernel<AVX2RadixKernel<avx2_friendly_type, false>>(
       "radix precomputed_only friendly");
+}
+
+TEST(TwiddleCompression, AVX2OuterInversePrecomputedOnly) {
+  verify_kernel<AVX2OuterInverseKernel<
+      avx2_friendly_type, sventt::TwiddleTableMode::precomputed_only, false>>(
+      "avx2 outer inverse precomputed_only");
+}
+
+TEST(TwiddleCompression, AVX2OuterInverseFused) {
+  verify_kernel<AVX2OuterInverseKernel<avx2_friendly_type,
+                                       sventt::TwiddleTableMode::full, true>>(
+      "avx2 outer inverse fused");
+}
+
+TEST(TwiddleCompression, BlockedOuterInversePrecomputedOnly) {
+  verify_kernel<BlockedOuterInverseKernel<
+      avx2_friendly_type, sventt::TwiddleTableMode::precomputed_only>>(
+      "blocked outer inverse precomputed_only");
 }
 #endif
