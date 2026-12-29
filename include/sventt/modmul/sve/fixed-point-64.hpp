@@ -23,6 +23,10 @@ public:
     return b;
   }
 
+  static svuint64_t to_montgomery(const svuint64_t b) noexcept { return b; }
+
+  static svuint64_t from_montgomery(const svuint64_t b) noexcept { return b; }
+
   template <bool do_correction = true>
   static std::uint64_t precompute(const std::uint64_t b) {
     const svbool_t pfirst{svptrue_pat_b64(SV_VL1)};
