@@ -119,7 +119,11 @@ if(SVENTT_AVX2_BUILD)
     iterative-avx2-radix2-two10
     iterative-avx2-radix2-non-friendly-two10
     iterative-avx2-radix4-two12
+    iterative-avx2-radix4-mf63-two12
+    iterative-avx2-radix4-p64-two12
     iterative-avx2-radix8-two12
+    iterative-avx2-radix8-mf63-two12
+    iterative-avx2-radix8-p64-two12
     recursive-avx2-radix248-two13
     recursive-avx2-fourstep-two13
     recursive-avx2-blocked-two13)
