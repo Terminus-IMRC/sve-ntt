@@ -48,10 +48,12 @@ $ sudo apt update
 $ sudo apt install build-essential cmake libboost-dev libgtest-dev libbenchmark-dev
 ```
 
-Or, you can use the provided [Development Containers](https://containers.dev/);
-use [`aarch64-native`](.devcontainer/aarch64-native) for the native build on ARM
-processors, or [`aarch64-cross`](.devcontainer/aarch64-cross) for
-cross-compilation.
+Or, you can use the provided [Development Containers](https://containers.dev/).
+Use the configuration that matches your environment:
+
+- [`native`](.devcontainer/native) for native builds on x86-64 or AArch64
+- [`aarch64-cross`](.devcontainer/aarch64-cross) for AArch64 cross builds
+- [`amd64-cross`](.devcontainer/amd64-cross) for x86-64 cross builds
 
 
 ### Running tests
@@ -77,6 +79,21 @@ You can of course specify the `native` target to build for the host CPU.
 See ["x86 Options" section of the GCC
 manual](https://gcc.gnu.org/onlinedocs/gcc/x86-Options.html) for the possible
 values.
+
+If your CPU does not support AVX-512, you can use [Intel Software Development
+Emulator (SDE)](https://www.intel.com/software/sde) to emulate AVX-512
+instructions.
+CMake provides the `CMAKE_CROSSCOMPILING_EMULATOR` variable to specify the
+emulator command; for example:
+
+```console
+$ cmake -S . -B build/ \
+    -D CMAKE_BUILD_TYPE=Release \
+    -D CMAKE_CXX_FLAGS="-march=sapphirerapids -mtune=sapphirerapids" \
+    -D CMAKE_CROSSCOMPILING_EMULATOR='sde;-spr;--'
+$ cmake --build build/
+$ ctest --test-dir build/ --output-on-failure
+```
 
 
 #### Arm ASIMD (NEON) instruction set

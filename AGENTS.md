@@ -126,6 +126,8 @@ do not use exclusive `#elif` selection for
   ASIMD-only test suite, while an SVE target with `-msve-vector-bits` builds
   both backends. If SVE is enabled without a fixed vector length, CMake warns
   and disables the SVE backend.
+- The `.devcontainer/native` container builds natively on x86-64 and AArch64
+  hosts and includes `qemu-user` for testing other SVE vector lengths.
 - The `.devcontainer/aarch64-cross` container provides
   `aarch64-linux-gnu-g++`, `qemu-aarch64`, and arm64 test libraries. Run
   cross-compiled test binaries inside the container with
@@ -133,6 +135,10 @@ do not use exclusive `#elif` selection for
   ASIMD-only, `-cpu max,sve128=on` for SVE+ASIMD). Set `OMP_NUM_THREADS=1`
   for deterministic functional runs and do not report QEMU timings as
   performance results.
+- The `.devcontainer/amd64-cross` container provides `x86_64-linux-gnu-g++`,
+  `qemu-x86_64`, and amd64 test libraries. Use `qemu-x86_64 -cpu max` for AVX2
+  functional tests under emulation; QEMU does not support AVX-512. Use Intel
+  SDE for AVX-512 functional tests on x86-64 hosts without AVX-512.
 - Build AVX-512 test binaries with the Sapphire Rapids target
   (`-march=sapphirerapids` / `-mtune=sapphirerapids`).
 - On hosts without AVX-512, run functional tests through Intel SDE using the

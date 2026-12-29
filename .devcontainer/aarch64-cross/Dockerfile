@@ -5,8 +5,6 @@ ARG UBUNTU_RELEASE=noble
 
 FROM ubuntu:${UBUNTU_RELEASE} AS benchmark-builder
 
-ARG UBUNTU_RELEASE
-
 RUN rm -f /etc/apt/apt.conf.d/docker-clean \
   ; echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' >/etc/apt/apt.conf.d/keep-cache
 
@@ -40,13 +38,24 @@ RUN --mount=type=tmpfs,target=/tmp \
 
 FROM ubuntu:${UBUNTU_RELEASE}
 
-ARG UBUNTU_RELEASE
-
 RUN rm -f /etc/apt/apt.conf.d/docker-clean \
   ; echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' >/etc/apt/apt.conf.d/keep-cache
 
-ADD apt-add-arm64-repository.bash /usr/local/sbin/
-RUN apt-add-arm64-repository.bash "${UBUNTU_RELEASE}"
+RUN set -eux \
+ && . /etc/os-release \
+ && release="$VERSION_CODENAME" \
+ && host_arch="$(dpkg --print-architecture)" \
+ && dpkg --add-architecture arm64 \
+ && sed -i "/^Architectures:/d; s/^\(Components:.*\)/&\nArchitectures: $host_arch/" /etc/apt/sources.list.d/ubuntu.sources \
+ && { \
+      echo; \
+      echo "Types: deb"; \
+      echo "URIs: http://ports.ubuntu.com/ubuntu-ports/"; \
+      echo "Suites: $release $release-updates $release-backports $release-security"; \
+      echo "Components: main restricted universe multiverse"; \
+      echo "Architectures: arm64"; \
+      echo "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg"; \
+    } >>/etc/apt/sources.list.d/ubuntu.sources
 
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
