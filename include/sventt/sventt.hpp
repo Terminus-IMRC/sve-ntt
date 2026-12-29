@@ -20,7 +20,7 @@
 #include "sventt/kernel/iterative.hpp"
 #include "sventt/kernel/recursive.hpp"
 
-#if defined(__ARM_FEATURE_SVE)
+#if defined(__ARM_FEATURE_SVE) && __ARM_FEATURE_SVE_BITS != 0
 
 #include "sventt/common/sve.hpp"
 
