@@ -90,7 +90,8 @@ set(ntt_test_list
     recursive-scalar-radix2-two5
     recursive-scalar-radix24-two11
     recursive-scalar-radix248-two13
-    recursive-scalar-fourstep-two13)
+    recursive-scalar-fourstep-two13
+    recursive-scalar-fused-fourstep-two13)
 if(SVENTT_SVE_BUILD)
   list(
     APPEND
