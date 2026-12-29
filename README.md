@@ -80,6 +80,21 @@ See ["x86 Options" section of the GCC
 manual](https://gcc.gnu.org/onlinedocs/gcc/x86-Options.html) for the possible
 values.
 
+If your CPU does not support AVX-512, you can use [Intel Software Development
+Emulator (SDE)](https://www.intel.com/software/sde) to emulate AVX-512
+instructions.
+CMake provides the `CMAKE_CROSSCOMPILING_EMULATOR` variable to specify the
+emulator command; for example:
+
+```console
+$ cmake -S . -B build/ \
+    -D CMAKE_BUILD_TYPE=Release \
+    -D CMAKE_CXX_FLAGS="-march=sapphirerapids -mtune=sapphirerapids" \
+    -D CMAKE_CROSSCOMPILING_EMULATOR='sde;-spr;--'
+$ cmake --build build/
+$ ctest --test-dir build/ --output-on-failure
+```
+
 
 #### Arm ASIMD (NEON) instruction set
 
