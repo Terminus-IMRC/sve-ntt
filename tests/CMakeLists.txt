@@ -25,6 +25,11 @@ target_compile_options(test-modulus PRIVATE -fopenmp)
 target_link_libraries(test-modulus Boost::boost GTest::gtest_main)
 gtest_discover_tests(test-modulus)
 
+add_executable(bench-modmul-scalar bench-modmul-scalar.cpp)
+target_compile_options(bench-modmul-scalar PRIVATE ${SVENTT_CXX_FLAGS})
+target_link_libraries(bench-modmul-scalar ${SVENTT_LINK_LIBRARIES}
+                      benchmark::benchmark)
+
 add_executable(test-extended-harvey test-extended-harvey.cpp)
 target_compile_options(test-extended-harvey PRIVATE -fopenmp)
 target_link_libraries(test-extended-harvey Boost::boost GTest::gtest_main)
@@ -69,6 +74,11 @@ if(SVENTT_AVX2_BUILD)
   target_link_libraries(test-transpose-avx2 ${SVENTT_LINK_LIBRARIES}
                         GTest::gtest_main)
   add_test(NAME test-transpose-avx2 COMMAND test-transpose-avx2)
+
+  add_executable(bench-modmul-avx2 bench-modmul-avx2.cpp)
+  target_compile_options(bench-modmul-avx2 PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(bench-modmul-avx2 ${SVENTT_LINK_LIBRARIES}
+                        benchmark::benchmark)
 endif()
 
 if(SVENTT_AVX512_BUILD)
