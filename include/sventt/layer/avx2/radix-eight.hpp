@@ -16,7 +16,8 @@
 namespace sventt {
 
 template <class modmul_type_, std::uint64_t m, std::uint64_t n,
-          std::uint64_t inverse_factor = 1, bool store_precomputation = true>
+          std::uint64_t inverse_factor = 1, bool store_precomputation = true,
+          bool store_multiplier = true>
 class RadixEightAVX2Layer {
   static constexpr std::uint64_t cntd{avx2::cntd};
 
@@ -31,6 +32,7 @@ public:
   static constexpr std::uint64_t get_n(void) { return n; }
 
   static_assert(n >= get_radix());
+  static_assert(store_precomputation || store_multiplier);
 
   template <class vector_type> static void prepare_forward(vector_type &aux) {
     const auto precompute{[&](const std::uint64_t num_elements,
@@ -39,7 +41,10 @@ public:
       std::vector<std::uint64_t> v;
       for (std::uint64_t i{}; i < num_elements; ++i) {
         v.push_back(modmul_type::to_montgomery(omega));
-        aux.push_back(v.back());
+        /* Single scalars used by broadcast_and_advance keep both words. */
+        if (store_multiplier || !store_precomputation || num_elements == 1) {
+          aux.push_back(v.back());
+        }
         omega = modulus_type::multiply(omega, factor);
       }
       if (precompute_precompute) {
@@ -102,9 +107,15 @@ public:
         [&](__m256i &w, __m256i &wp, const bool do_initialize,
             const __m256i factor, const __m256i factor_precomp) {
           if constexpr (store_precomputation) {
-            w = avx2::load((aux) + cntd * (0));
-            wp = avx2::load((aux) + cntd * (1));
-            aux += cntd * 2;
+            if constexpr (store_multiplier) {
+              w = avx2::load((aux) + cntd * (0));
+              wp = avx2::load((aux) + cntd * (1));
+              aux += cntd * 2;
+            } else {
+              wp = avx2::load((aux) + cntd * (0));
+              aux += cntd;
+              w = modmul_type::reconstruct(wp);
+            }
           } else {
             if (do_initialize) {
               w = avx2::load((aux) + cntd * (0));
@@ -245,7 +256,10 @@ public:
       std::vector<std::uint64_t> v;
       for (std::uint64_t i{}; i < num_elements; ++i) {
         v.push_back(modmul_type::to_montgomery(omega));
-        aux.push_back(v.back());
+        /* Single scalars used by broadcast_and_advance keep both words. */
+        if (store_multiplier || !store_precomputation || num_elements == 1) {
+          aux.push_back(v.back());
+        }
         omega = modulus_type::multiply(omega, factor);
       }
       if (precompute_precompute) {
@@ -316,9 +330,15 @@ public:
         [&](__m256i &w, __m256i &wp, const bool do_initialize,
             const __m256i factor, const __m256i factor_precomp) {
           if constexpr (store_precomputation) {
-            w = avx2::load((aux) + cntd * (0));
-            wp = avx2::load((aux) + cntd * (1));
-            aux += cntd * 2;
+            if constexpr (store_multiplier) {
+              w = avx2::load((aux) + cntd * (0));
+              wp = avx2::load((aux) + cntd * (1));
+              aux += cntd * 2;
+            } else {
+              wp = avx2::load((aux) + cntd * (0));
+              aux += cntd;
+              w = modmul_type::reconstruct(wp);
+            }
           } else {
             if (do_initialize) {
               w = avx2::load((aux) + cntd * (0));

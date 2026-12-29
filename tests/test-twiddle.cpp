@@ -108,6 +108,19 @@ using BlockedAVX2Kernel = sventt::RecursiveNTT<
         sventt::TransposeAVX2InRegister<8, 64>, mode>,
     Row64AVX2<modmul_type>, true>;
 
+template <class modmul_type, bool store_multiplier>
+using AVX2RadixKernel = sventt::IterativeNTT<
+    modulus_type, UINT64_C(2048),
+    sventt::RadixEightAVX2Layer<modmul_type, UINT64_C(2048), UINT64_C(2048),
+                                UINT64_C(1), true, store_multiplier>,
+    sventt::RadixFourAVX2Layer<modmul_type, UINT64_C(2048), UINT64_C(256),
+                               UINT64_C(1), true, store_multiplier>,
+    sventt::RadixTwoAVX2Layer<modmul_type, UINT64_C(2048), UINT64_C(64),
+                              UINT64_C(1), true, store_multiplier>,
+    sventt::RadixEightAVX2Layer<modmul_type, UINT64_C(2048), UINT64_C(32),
+                                UINT64_C(1), true, store_multiplier>,
+    sventt::RadixFourAVX2Layer<modmul_type, UINT64_C(2048), UINT64_C(4),
+                               UINT64_C(2048), true, store_multiplier>>;
 #endif
 
 } // namespace
@@ -196,4 +209,18 @@ TEST(TwiddleCompression, BlockedRowFactor) {
       "blocked row_factor");
 }
 
+TEST(TwiddleCompression, RadixPrecomputedOnlyPadic) {
+  verify_kernel<AVX2RadixKernel<avx2_padic_type, false>>(
+      "radix precomputed_only padic");
+}
+
+TEST(TwiddleCompression, RadixPrecomputedOnlyFixed) {
+  verify_kernel<AVX2RadixKernel<avx2_fixed_type, false>>(
+      "radix precomputed_only fixed");
+}
+
+TEST(TwiddleCompression, RadixPrecomputedOnlyFriendly) {
+  verify_kernel<AVX2RadixKernel<avx2_friendly_type, false>>(
+      "radix precomputed_only friendly");
+}
 #endif
