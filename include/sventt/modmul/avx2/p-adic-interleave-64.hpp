@@ -12,7 +12,7 @@
 
 namespace sventt {
 
-template <class modulus_type_> class PAdicInterleave64AVX2 {
+template <class modulus_type_> class MontgomeryFriendlyPAdicInterleave64AVX2 {
 
 public:
   using modulus_type = modulus_type_;
@@ -62,27 +62,7 @@ public:
   }
 
   static __m256i multiply(const __m256i a, const __m256i b) noexcept {
-    const __m256i Nvec{avx2::set1(N)};
-    const __m256i N1{_mm256_srli_epi64(Nvec, 32)};
-    const __m256i a1{_mm256_srli_epi64(a, 32)};
-    const __m256i b1{_mm256_srli_epi64(b, 32)};
-    const __m256i a0b0{avx2::mul_epu32(a, b)};
-    const __m256i a1b0{avx2::mul_epu32(a1, b)};
-    const __m256i a0b1{avx2::mul_epu32(a, b1)};
-    const __m256i a1b1{avx2::mul_epu32(a1, b1)};
-
-    __m256i c{_mm256_sub_epi64(
-        _mm256_add_epi64(_mm256_add_epi64(_mm256_srli_epi64(a0b0, 32), Nvec),
-                         a0b1),
-        avx2::mul_epu32(a0b0, N1))};
-    if constexpr (std::bit_width(N) >= 63) {
-      c = avx2::min_epu64(c, _mm256_sub_epi64(c, Nvec));
-    }
-    c = _mm256_add_epi64(c, a1b0);
-    c = _mm256_add_epi64(_mm256_add_epi64(_mm256_srli_epi64(c, 32), Nvec),
-                         _mm256_sub_epi64(a1b1, avx2::mul_epu32(c, N1)));
-    c = avx2::min_epu64(c, _mm256_sub_epi64(c, Nvec));
-    return c;
+    return avx2::modular::multiply_montgomery_low_word_one<N>(a, b);
   }
 
   static __m256i multiply(const __m256i a, const __m256i b,
@@ -109,7 +89,14 @@ public:
   static void butterfly_forward(__m256i &x0, __m256i &x1, const __m256i w,
                                 const __m256i wp) noexcept {
     const __m256i y0{add(x0, x1)};
-    const __m256i y1{multiply_normalize(subtract(x0, x1), w, wp)};
+    __m256i y1;
+    if constexpr (std::bit_width(N) <= 62) {
+      const __m256i Nvec{avx2::set1(N)};
+      y1 = _mm256_sub_epi64(_mm256_add_epi64(x0, Nvec), x1);
+    } else {
+      y1 = subtract(x0, x1);
+    }
+    y1 = multiply_normalize(y1, w, wp);
     x0 = y0;
     x1 = y1;
   }
@@ -117,8 +104,17 @@ public:
   static void butterfly_forward(__m256i &x0, __m256i &x1, const __m256i w0,
                                 const __m256i w0p, const __m256i w1,
                                 const __m256i w1p) noexcept {
-    const __m256i y0{multiply_normalize(add(x0, x1), w0, w0p)};
-    const __m256i y1{multiply_normalize(subtract(x0, x1), w1, w1p)};
+    __m256i y0, y1;
+    if constexpr (std::bit_width(N) <= 62) {
+      const __m256i Nvec{avx2::set1(N)};
+      y0 = _mm256_add_epi64(x0, x1);
+      y1 = _mm256_sub_epi64(_mm256_add_epi64(x0, Nvec), x1);
+    } else {
+      y0 = add(x0, x1);
+      y1 = subtract(x0, x1);
+    }
+    y0 = multiply_normalize(y0, w0, w0p);
+    y1 = multiply_normalize(y1, w1, w1p);
     x0 = y0;
     x1 = y1;
   }
@@ -133,6 +129,10 @@ public:
     butterfly_inverse(x0, x1);
   }
 };
+
+template <class modulus_type_>
+using PAdicInterleave64AVX2 =
+    MontgomeryFriendlyPAdicInterleave64AVX2<modulus_type_>;
 
 } // namespace sventt
 

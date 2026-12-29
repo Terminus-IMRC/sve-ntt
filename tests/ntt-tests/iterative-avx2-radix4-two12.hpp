@@ -4,7 +4,7 @@
 using modulus_type =
     sventt::Modulus<UINT64_C(0x3a00'0000'0000'0001), UINT64_C(3)>;
 
-using modmul_type = sventt::PAdic64AVX2<modulus_type>;
+using modmul_type = sventt::MontgomeryFriendlyPAdic64AVX2<modulus_type>;
 
 constexpr std::uint64_t m{std::uint64_t{1} << 12};
 

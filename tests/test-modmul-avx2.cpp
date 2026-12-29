@@ -135,11 +135,17 @@ void verify_modmul(const std::uint64_t N, const std::uint64_t seed) {
 }
 
 constexpr std::uint64_t modulus_62{UINT64_C(0x3a00'0000'0000'0001)};
+constexpr std::uint64_t modulus_62_non_friendly{
+    UINT64_C(0x3a00'0000'0000'0019)};
 constexpr std::uint64_t modulus_63{UINT64_C(0x7fff'ffff'ffff'ffe9)};
+constexpr std::uint64_t modulus_63_low_one{UINT64_C(0x7fff'fff9'0000'0001)};
 constexpr std::uint64_t modulus_64{UINT64_C(0xffff'fc6e'8000'0001)};
 
 using modulus_62_type = sventt::Modulus<modulus_62, 3>;
+using modulus_62_non_friendly_type =
+    sventt::Modulus<modulus_62_non_friendly, 3>;
 using modulus_63_type = sventt::Modulus<modulus_63, 3>;
+using modulus_63_low_one_type = sventt::Modulus<modulus_63_low_one, 3>;
 using modulus_64_type = sventt::Modulus<modulus_64, 3>;
 
 } // namespace
@@ -147,6 +153,16 @@ using modulus_64_type = sventt::Modulus<modulus_64, 3>;
 TEST(PAdic64AVX2, Modulus62) {
   verify_modmul<sventt::PAdic64AVX2<modulus_62_type>, true>(modulus_62,
                                                             UINT64_C(1));
+}
+
+TEST(PAdic64AVX2, Modulus62NonFriendly) {
+  verify_modmul<sventt::PAdic64AVX2<modulus_62_non_friendly_type>, true>(
+      modulus_62_non_friendly, UINT64_C(2));
+}
+
+TEST(PAdic64AVX2, Modulus63LowWordOne) {
+  verify_modmul<sventt::PAdic64AVX2<modulus_63_low_one_type>, true>(
+      modulus_63_low_one, UINT64_C(2));
 }
 
 TEST(PAdic64AVX2, Modulus64) {
@@ -164,7 +180,24 @@ TEST(FixedPoint64AVX2, Modulus63) {
                                                                   UINT64_C(4));
 }
 
-TEST(PAdicInterleave64AVX2, Modulus62) {
-  verify_modmul<sventt::PAdicInterleave64AVX2<modulus_62_type>, true>(
+TEST(MontgomeryFriendlyPAdic64AVX2, Modulus62) {
+  verify_modmul<sventt::MontgomeryFriendlyPAdic64AVX2<modulus_62_type>, true>(
+      modulus_62, UINT64_C(7));
+}
+
+TEST(MontgomeryFriendlyPAdic64AVX2, Modulus63) {
+  verify_modmul<sventt::MontgomeryFriendlyPAdic64AVX2<modulus_63_low_one_type>,
+                true>(modulus_63_low_one, UINT64_C(8));
+}
+
+TEST(MontgomeryFriendlyPAdicInterleave64AVX2, Modulus62) {
+  verify_modmul<
+      sventt::MontgomeryFriendlyPAdicInterleave64AVX2<modulus_62_type>, true>(
       modulus_62, 5);
+}
+
+TEST(MontgomeryFriendlyPAdicInterleave64AVX2, Modulus63) {
+  verify_modmul<
+      sventt::MontgomeryFriendlyPAdicInterleave64AVX2<modulus_63_low_one_type>,
+      true>(modulus_63_low_one, 6);
 }
