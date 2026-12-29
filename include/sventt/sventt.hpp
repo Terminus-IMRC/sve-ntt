@@ -5,6 +5,7 @@
 #define SVENTT_HPP_INCLUDED
 
 #include "sventt/modulus.hpp"
+#include "sventt/twiddle.hpp"
 #include "sventt/utility.hpp"
 #include "sventt/vector.hpp"
 #include "sventt/wrapper.hpp"

@@ -9,12 +9,14 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "sventt/twiddle.hpp"
 #include "sventt/utility.hpp"
 #include "sventt/vector.hpp"
 
 namespace sventt {
 
-template <class modmul_type_, std::uint64_t m, class inner_kernel_type_>
+template <class modmul_type_, std::uint64_t m, class inner_kernel_type_,
+          TwiddleTableMode twiddle_mode = TwiddleTableMode::row_factor>
 class GenericScalarLayer {
 
 public:
@@ -30,21 +32,63 @@ public:
     return inner_kernel_type::get_m();
   }
 
+  static constexpr std::uint64_t get_twiddle_words(void) {
+    constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
+    if constexpr (twiddle_mode == TwiddleTableMode::full) {
+      return 2 * m;
+    } else if constexpr (twiddle_mode == TwiddleTableMode::row_factor) {
+      return inner_m;
+    } else {
+      return m;
+    }
+  }
+
   class buffer_type {
 
   public:
     void touch_pages_cyclically(void) {}
   };
 
+private:
+  template <class vector_type>
+  static void prepare_twiddles(vector_type &aux, const std::uint64_t omega_m) {
+    constexpr std::uint64_t N{modulus_type::get_modulus()};
+    constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
+    constexpr std::uint64_t num_columns{m / inner_m};
+    constexpr std::uint64_t unity{modmul_type::to_montgomery(1)};
+
+    for (std::uint64_t j{}; j < inner_m; ++j) {
+      const std::uint64_t omega_j{
+          modmul_type::to_montgomery(modulus_type::power(
+              omega_m, bitreverse(j) >> (65 - std::bit_width(inner_m))))};
+      if constexpr (twiddle_mode == TwiddleTableMode::row_factor) {
+        aux.push_back(omega_j);
+      } else {
+        const std::uint64_t omega_j_precomp{modmul_type::precompute(omega_j)};
+        std::uint64_t omega_ij{unity};
+        for (std::uint64_t i{}; i < num_columns; ++i) {
+          if constexpr (twiddle_mode == TwiddleTableMode::full) {
+            aux.push_back(omega_ij);
+            aux.push_back(modmul_type::precompute(omega_ij));
+          } else if constexpr (twiddle_mode ==
+                               TwiddleTableMode::multiplier_only) {
+            aux.push_back(omega_ij);
+          } else {
+            aux.push_back(modmul_type::precompute(omega_ij));
+          }
+          omega_ij = modmul_type::multiply(omega_ij, omega_j, omega_j_precomp);
+          omega_ij = std::min(omega_ij, omega_ij - N);
+        }
+      }
+    }
+  }
+
+public:
   template <class vector_type> static void prepare_forward(vector_type &aux) {
     inner_kernel_type::prepare_forward(aux);
 
-    constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
     constexpr std::uint64_t omega_m{modulus_type::get_root_forward(m)};
-    for (std::uint64_t j{}; j < inner_m; ++j) {
-      aux.push_back(modmul_type::to_montgomery(modulus_type::power(
-          omega_m, bitreverse(j) >> (65 - std::bit_width(inner_m)))));
-    }
+    prepare_twiddles(aux, omega_m);
   }
 
   static void compute_forward_without_twiddle(std::uint64_t *const dst,
@@ -67,7 +111,7 @@ public:
     }
 
     /* Increment in advance. */
-    aux += 8 * inner_m;
+    aux += 8 * get_twiddle_words();
   }
 
   static void compute_forward_without_twiddle(std::uint64_t *const dst,
@@ -76,6 +120,58 @@ public:
     compute_forward_without_twiddle(dst, dst, aux, buffer);
   }
 
+private:
+  static void apply_twiddles(std::uint64_t *const dst,
+                             const std::uint64_t *const src,
+                             const std::uint64_t *const twiddles,
+                             const std::uint64_t j_start,
+                             const std::uint64_t j_end,
+                             const std::uint64_t stride_dst,
+                             const std::uint64_t stride_src) {
+    constexpr std::uint64_t N{modulus_type::get_modulus()};
+    constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
+    constexpr std::uint64_t num_columns{m / inner_m};
+    constexpr std::uint64_t unity{modmul_type::to_montgomery(1)};
+
+    if constexpr (twiddle_mode == TwiddleTableMode::row_factor) {
+      for (std::uint64_t j{j_start}; j < j_end; ++j) {
+        const std::uint64_t omega_j{twiddles[j]};
+        const std::uint64_t omega_j_precomp{modmul_type::precompute(omega_j)};
+        std::uint64_t omega_ij{unity};
+        for (std::uint64_t i{}; i < num_columns; ++i) {
+          dst[stride_dst * j + i] =
+              modmul_type::multiply(src[stride_src * j + i], omega_ij);
+          omega_ij = modmul_type::multiply(omega_ij, omega_j, omega_j_precomp);
+          omega_ij = std::min(omega_ij, omega_ij - N);
+        }
+      }
+    } else {
+      constexpr std::uint64_t words_per_entry{
+          twiddle_mode == TwiddleTableMode::full ? 2 : 1};
+      for (std::uint64_t j{j_start}; j < j_end; ++j) {
+        const std::uint64_t *const row{twiddles +
+                                       j * num_columns * words_per_entry};
+        for (std::uint64_t i{}; i < num_columns; ++i) {
+          std::uint64_t w, wp;
+          if constexpr (twiddle_mode == TwiddleTableMode::full) {
+            w = row[2 * i];
+            wp = row[2 * i + 1];
+          } else if constexpr (twiddle_mode ==
+                               TwiddleTableMode::multiplier_only) {
+            w = row[i];
+            wp = modmul_type::precompute(w);
+          } else {
+            wp = row[i];
+            w = modmul_type::reconstruct(wp);
+          }
+          dst[stride_dst * j + i] =
+              modmul_type::multiply(src[stride_src * j + i], w, wp);
+        }
+      }
+    }
+  }
+
+public:
   static void twiddle_rows_forward(std::uint64_t *const dst,
                                    const std::uint64_t *const src,
                                    const std::byte *const aux,
@@ -83,22 +179,9 @@ public:
                                    const std::uint64_t j_end,
                                    const std::uint64_t stride_dst,
                                    const std::uint64_t stride_src) {
-    constexpr std::uint64_t N{modulus_type::get_modulus()};
-    constexpr std::uint64_t unity{modmul_type::to_montgomery(1)};
-    constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
-
-    for (std::uint64_t j{j_start}; j < j_end; ++j) {
-      const std::uint64_t omega_j{
-          pointer_utility::get<std::uint64_t>(aux - 8 * inner_m + 8 * j)};
-      const std::uint64_t omega_j_precomp{modmul_type::precompute(omega_j)};
-      std::uint64_t omega_ij{unity};
-      for (std::uint64_t i{}; i < m / inner_m; ++i) {
-        dst[stride_dst * j + i] =
-            modmul_type::multiply(src[stride_src * j + i], omega_ij);
-        omega_ij = modmul_type::multiply(omega_ij, omega_j, omega_j_precomp);
-        omega_ij = std::min(omega_ij, omega_ij - N);
-      }
-    }
+    const std::uint64_t *const twiddles{reinterpret_cast<const std::uint64_t *>(
+        aux - sizeof(std::uint64_t) * get_twiddle_words())};
+    apply_twiddles(dst, src, twiddles, j_start, j_end, stride_dst, stride_src);
   }
 
   static void twiddle_rows_forward(std::uint64_t *const dst,
@@ -123,12 +206,8 @@ public:
   }
 
   template <class vector_type> static void prepare_inverse(vector_type &aux) {
-    constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
     constexpr std::uint64_t omega_m{modulus_type::get_root_inverse(m)};
-    for (std::uint64_t j{}; j < inner_m; ++j) {
-      aux.push_back(modmul_type::to_montgomery(modulus_type::power(
-          omega_m, bitreverse(j) >> (65 - std::bit_width(inner_m)))));
-    }
+    prepare_twiddles(aux, omega_m);
 
     inner_kernel_type::prepare_inverse(aux);
   }
@@ -140,22 +219,9 @@ public:
                                    const std::uint64_t j_end,
                                    const std::uint64_t stride_dst,
                                    const std::uint64_t stride_src) {
-    constexpr std::uint64_t N{modulus_type::get_modulus()};
-    constexpr std::uint64_t unity{modmul_type::to_montgomery(1)};
-    constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
-
-    for (std::uint64_t j{j_start}; j < j_end; ++j) {
-      const std::uint64_t omega_j{
-          pointer_utility::get<std::uint64_t>(aux + 8 * j)};
-      const std::uint64_t omega_j_precomp{modmul_type::precompute(omega_j)};
-      std::uint64_t omega_ij{unity};
-      for (std::uint64_t i{}; i < m / inner_m; ++i) {
-        dst[stride_dst * j + i] =
-            modmul_type::multiply(src[stride_src * j + i], omega_ij);
-        omega_ij = modmul_type::multiply(omega_ij, omega_j, omega_j_precomp);
-        omega_ij = std::min(omega_ij, omega_ij - N);
-      }
-    }
+    const std::uint64_t *const twiddles{
+        reinterpret_cast<const std::uint64_t *>(aux)};
+    apply_twiddles(dst, src, twiddles, j_start, j_end, stride_dst, stride_src);
   }
 
   static void twiddle_rows_inverse(std::uint64_t *const dst,
@@ -172,7 +238,7 @@ public:
                                               buffer_type &) {
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
 
-    aux += 8 * inner_m;
+    aux += 8 * get_twiddle_words();
     const std::byte *const aux_orig{aux};
     for (std::uint64_t i{}; i < m / inner_m; ++i) {
       alignas(64) std::array<std::uint64_t, inner_m> arr;
