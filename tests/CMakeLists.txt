@@ -5,8 +5,8 @@ endif()
 find_package(GTest REQUIRED)
 find_package(benchmark REQUIRED)
 
-# Discover GoogleTest cases when running tests rather than at build time so
-# that cross-target/emulated binaries are not executed during the build.
+# Discover GoogleTest cases when running tests rather than at build time so that
+# cross-target/emulated binaries are not executed during the build.
 set(CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE PRE_TEST)
 
 # Not using FindOpenMP.cmake to support static linking.
@@ -33,7 +33,8 @@ if(SVENTT_SVE_BUILD)
 
   add_executable(bench-transpose bench-transpose.cpp)
   target_compile_options(bench-transpose PRIVATE ${SVENTT_CXX_FLAGS})
-  target_link_libraries(bench-transpose ${SVENTT_LINK_LIBRARIES} benchmark::benchmark_main)
+  target_link_libraries(bench-transpose ${SVENTT_LINK_LIBRARIES}
+                        benchmark::benchmark_main)
   add_test(NAME bench-transpose COMMAND bench-transpose)
 endif()
 
@@ -80,18 +81,20 @@ if(SVENTT_AVX512_BUILD)
 endif()
 
 set(ntt_test_list
-  iterative-scalar-radix2-two5
-  iterative-scalar-radix2-two10
-  iterative-scalar-radix4-two10
-  iterative-scalar-radix24-two11
-  iterative-scalar-radix8-two12
-  iterative-scalar-radix248-two13
-  recursive-scalar-radix2-two5
-  recursive-scalar-radix24-two11
-  recursive-scalar-radix248-two13
-  recursive-scalar-fourstep-two13)
+    iterative-scalar-radix2-two5
+    iterative-scalar-radix2-two10
+    iterative-scalar-radix4-two10
+    iterative-scalar-radix24-two11
+    iterative-scalar-radix8-two12
+    iterative-scalar-radix248-two13
+    recursive-scalar-radix2-two5
+    recursive-scalar-radix24-two11
+    recursive-scalar-radix248-two13
+    recursive-scalar-fourstep-two13)
 if(SVENTT_SVE_BUILD)
-  list(APPEND ntt_test_list
+  list(
+    APPEND
+    ntt_test_list
     iterative-sve-radix2-two10
     iterative-sve-radix4-two12
     iterative-sve-radix8-two12
@@ -99,7 +102,9 @@ if(SVENTT_SVE_BUILD)
     recursive-sve-fourstep-two13)
 endif()
 if(SVENTT_ASIMD_BUILD)
-  list(APPEND ntt_test_list
+  list(
+    APPEND
+    ntt_test_list
     iterative-asimd-radix2-two10
     iterative-asimd-radix4-two12
     iterative-asimd-radix8-two12
@@ -108,7 +113,9 @@ if(SVENTT_ASIMD_BUILD)
     recursive-asimd-blocked-two13)
 endif()
 if(SVENTT_AVX2_BUILD)
-  list(APPEND ntt_test_list
+  list(
+    APPEND
+    ntt_test_list
     iterative-avx2-radix2-two10
     iterative-avx2-radix2-non-friendly-two10
     iterative-avx2-radix4-two12
@@ -118,7 +125,9 @@ if(SVENTT_AVX2_BUILD)
     recursive-avx2-blocked-two13)
 endif()
 if(SVENTT_AVX512_BUILD)
-  list(APPEND ntt_test_list
+  list(
+    APPEND
+    ntt_test_list
     iterative-avx512-radix2-two10
     iterative-avx512-radix4-two12
     iterative-avx512-radix8-two12
