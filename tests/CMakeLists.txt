@@ -25,6 +25,11 @@ target_compile_options(test-modulus PRIVATE -fopenmp)
 target_link_libraries(test-modulus Boost::boost GTest::gtest_main)
 gtest_discover_tests(test-modulus)
 
+add_executable(test-lazy-ntt test-lazy-ntt.cpp)
+target_compile_options(test-lazy-ntt PRIVATE ${SVENTT_CXX_FLAGS})
+target_link_libraries(test-lazy-ntt ${SVENTT_LINK_LIBRARIES} GTest::gtest_main)
+add_test(NAME test-lazy-ntt COMMAND test-lazy-ntt)
+
 add_executable(bench-modmul-scalar bench-modmul-scalar.cpp)
 target_compile_options(bench-modmul-scalar PRIVATE ${SVENTT_CXX_FLAGS})
 target_link_libraries(bench-modmul-scalar ${SVENTT_LINK_LIBRARIES}
@@ -61,6 +66,10 @@ if(SVENTT_ASIMD_BUILD)
                         GTest::gtest_main)
   add_test(NAME test-transpose-asimd COMMAND test-transpose-asimd)
 endif()
+
+add_executable(bench-lazy-ntt bench-lazy-ntt.cpp)
+target_compile_options(bench-lazy-ntt PRIVATE ${SVENTT_CXX_FLAGS})
+target_link_libraries(bench-lazy-ntt ${SVENTT_LINK_LIBRARIES})
 
 if(SVENTT_AVX2_BUILD)
   add_executable(test-modmul-avx2 test-modmul-avx2.cpp)
