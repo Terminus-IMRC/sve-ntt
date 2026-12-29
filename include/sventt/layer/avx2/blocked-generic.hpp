@@ -17,6 +17,7 @@
 
 #include "sventt/common/avx2.hpp"
 #include "sventt/layer/avx2/generic.hpp"
+#include "sventt/twiddle.hpp"
 #include "sventt/vector.hpp"
 
 namespace sventt {
@@ -25,7 +26,8 @@ template <class modmul_type_, std::uint64_t m, class inner_kernel_type_,
           std::uint64_t block_padding_elements,
           std::uint64_t twiddle_unroll_count, std::uint64_t block_rows,
           class transposition_type, std::uint64_t inverse_factor = 1,
-          bool fuse_twiddle = false>
+          bool fuse_twiddle = false,
+          TwiddleTableMode twiddle_mode = TwiddleTableMode::full>
 class BlockedGenericAVX2Layer {
   static constexpr std::uint64_t cntd{avx2::cntd};
   static constexpr std::uint64_t twiddle_values{2 * m};
@@ -35,11 +37,14 @@ public:
   using modulus_type = modmul_type::modulus_type;
   using inner_kernel_type = inner_kernel_type_;
 
+  static_assert(!fuse_twiddle || twiddle_mode == TwiddleTableMode::full,
+                "fuse_twiddle requires paired full twiddle tables");
+
 private:
   using generic_layer_type =
       GenericAVX2Layer<modmul_type, m, inner_kernel_type,
                        block_padding_elements, twiddle_unroll_count, void,
-                       false, inverse_factor>;
+                       false, inverse_factor, false, twiddle_mode>;
 
 public:
   static constexpr std::uint64_t get_m(void) { return m; }
@@ -234,7 +239,7 @@ public:
                                               buffer_type &buffer_arg) {
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
 
-    aux_arg += sizeof(std::uint64_t) * 2 * m;
+    aux_arg += sizeof(std::uint64_t) * generic_layer_type::get_twiddle_words();
     const std::byte *aux;
     {
       const std::uint64_t aux_size{

@@ -17,6 +17,7 @@
 #include <omp.h>
 
 #include "sventt/common/avx2.hpp"
+#include "sventt/twiddle.hpp"
 #include "sventt/utility.hpp"
 #include "sventt/vector.hpp"
 
@@ -26,7 +27,8 @@ template <class modmul_type_, std::uint64_t m, class inner_kernel_type_,
           std::uint64_t buffer_padding_elements,
           std::uint64_t twiddle_unroll_count, class transposition_type,
           bool transpose_in_place = false, std::uint64_t inverse_factor = 1,
-          bool fuse_twiddle = false>
+          bool fuse_twiddle = false,
+          TwiddleTableMode twiddle_mode = TwiddleTableMode::full>
 class GenericAVX2Layer {
   static constexpr std::uint64_t cntd{avx2::cntd};
 
@@ -39,11 +41,24 @@ public:
   static_assert(!transpose_in_place ||
                 m / inner_kernel_type::get_m() == inner_kernel_type::get_m());
   static_assert(!fuse_twiddle || !transpose_in_place);
+  static_assert(!fuse_twiddle || twiddle_mode == TwiddleTableMode::full,
+                "fuse_twiddle requires paired full twiddle tables");
 
   static constexpr std::uint64_t get_m(void) { return m; }
 
   static constexpr std::uint64_t get_radix(void) {
     return inner_kernel_type::get_m();
+  }
+
+  static constexpr std::uint64_t get_twiddle_words(void) {
+    constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
+    if constexpr (twiddle_mode == TwiddleTableMode::full) {
+      return 2 * m;
+    } else if constexpr (twiddle_mode == TwiddleTableMode::row_factor) {
+      return 5 * inner_m;
+    } else {
+      return m;
+    }
   }
 
   class buffer_type {
@@ -66,7 +81,7 @@ public:
   };
 
 private:
-  static constexpr std::uint64_t twiddle_values{2 * m};
+  static constexpr std::uint64_t twiddle_values{get_twiddle_words()};
 
   template <class vector_type>
   static void push_vector(vector_type &aux, const __m256i x) {
@@ -85,8 +100,8 @@ private:
       const std::uint64_t omega_j{modulus_type::power(
           omega_m, bitreverse(j) >> (65 - std::bit_width(inner_m)))};
       const std::uint64_t step_scalar{modulus_type::power(omega_j, cntd)};
-      const __m256i step{avx2::set1(modmul_type::to_montgomery(step_scalar))};
-      const __m256i step_precomp{modmul_type::precompute(step)};
+      const std::uint64_t step_montgomery{
+          modmul_type::to_montgomery(step_scalar)};
 
       std::uint64_t omega_lane{1};
       std::uint64_t lanes[cntd];
@@ -96,10 +111,24 @@ private:
       }
 
       __m256i w{avx2::load(lanes)};
-      for (std::uint64_t i{}; i < num_columns; i += cntd) {
+      if constexpr (twiddle_mode == TwiddleTableMode::row_factor) {
         push_vector(aux, w);
-        push_vector(aux, modmul_type::precompute(w));
-        w = modmul_type::multiply_normalize(w, step, step_precomp);
+        aux.push_back(step_montgomery);
+      } else {
+        const __m256i step{avx2::set1(step_montgomery)};
+        const __m256i step_precomp{modmul_type::precompute(step)};
+        for (std::uint64_t i{}; i < num_columns; i += cntd) {
+          if constexpr (twiddle_mode == TwiddleTableMode::full) {
+            push_vector(aux, w);
+            push_vector(aux, modmul_type::precompute(w));
+          } else if constexpr (twiddle_mode ==
+                               TwiddleTableMode::multiplier_only) {
+            push_vector(aux, w);
+          } else {
+            push_vector(aux, modmul_type::precompute(w));
+          }
+          w = modmul_type::multiply_normalize(w, step, step_precomp);
+        }
       }
     }
   }
@@ -114,8 +143,8 @@ private:
       const std::uint64_t omega_j{modulus_type::power(
           omega_m, bitreverse(j) >> (65 - std::bit_width(inner_m)))};
       const std::uint64_t step_scalar{modulus_type::power(omega_j, cntd)};
-      const __m256i step{avx2::set1(modmul_type::to_montgomery(step_scalar))};
-      const __m256i step_precomp{modmul_type::precompute(step)};
+      const std::uint64_t step_montgomery{
+          modmul_type::to_montgomery(step_scalar)};
 
       std::uint64_t omega_lane{1};
       std::uint64_t lanes[cntd];
@@ -126,10 +155,24 @@ private:
       }
 
       __m256i w{avx2::load(lanes)};
-      for (std::uint64_t i{}; i < num_columns; i += cntd) {
+      if constexpr (twiddle_mode == TwiddleTableMode::row_factor) {
         push_vector(aux, w);
-        push_vector(aux, modmul_type::precompute(w));
-        w = modmul_type::multiply_normalize(w, step, step_precomp);
+        aux.push_back(step_montgomery);
+      } else {
+        const __m256i step{avx2::set1(step_montgomery)};
+        const __m256i step_precomp{modmul_type::precompute(step)};
+        for (std::uint64_t i{}; i < num_columns; i += cntd) {
+          if constexpr (twiddle_mode == TwiddleTableMode::full) {
+            push_vector(aux, w);
+            push_vector(aux, modmul_type::precompute(w));
+          } else if constexpr (twiddle_mode ==
+                               TwiddleTableMode::multiplier_only) {
+            push_vector(aux, w);
+          } else {
+            push_vector(aux, modmul_type::precompute(w));
+          }
+          w = modmul_type::multiply_normalize(w, step, step_precomp);
+        }
       }
     }
   }
@@ -141,61 +184,168 @@ private:
                const std::uint64_t stride_src) {
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
     constexpr std::uint64_t num_columns{m / inner_m};
-    constexpr std::uint64_t values_per_row{2 * num_columns};
-    for (std::uint64_t j{j_start}; j < j_end; ++j) {
-      const std::uint64_t *tw{twiddles + j * values_per_row};
-      if constexpr (twiddle_unroll_count == 1) {
-        for (std::uint64_t i{}; i < num_columns; i += cntd) {
-          const __m256i w{avx2::load(tw)};
-          const __m256i wp{avx2::load(tw + cntd)};
-          tw += 2 * cntd;
 
+    if constexpr (twiddle_mode == TwiddleTableMode::full) {
+      constexpr std::uint64_t values_per_row{2 * num_columns};
+      for (std::uint64_t j{j_start}; j < j_end; ++j) {
+        const std::uint64_t *tw{twiddles + j * values_per_row};
+        if constexpr (twiddle_unroll_count == 1) {
+          for (std::uint64_t i{}; i < num_columns; i += cntd) {
+            const __m256i w{avx2::load(tw)};
+            const __m256i wp{avx2::load(tw + cntd)};
+            tw += 2 * cntd;
+
+            __m256i t{avx2::load(&src[stride_src * j + i])};
+            t = modmul_type::multiply_normalize(t, w, wp);
+            avx2::store(&dst[stride_dst * j + i], t);
+          }
+        } else if constexpr (twiddle_unroll_count == 2) {
+          for (std::uint64_t i{}; i < num_columns; i += cntd * 2) {
+            const __m256i w0{avx2::load(tw)};
+            const __m256i wp0{avx2::load(tw + cntd)};
+            const __m256i w1{avx2::load(tw + 2 * cntd)};
+            const __m256i wp1{avx2::load(tw + 3 * cntd)};
+            tw += 4 * cntd;
+
+            __m256i t0{avx2::load(&src[stride_src * j + i + cntd * 0])};
+            __m256i t1{avx2::load(&src[stride_src * j + i + cntd * 1])};
+            t0 = modmul_type::multiply_normalize(t0, w0, wp0);
+            t1 = modmul_type::multiply_normalize(t1, w1, wp1);
+            avx2::store(&dst[stride_dst * j + i + cntd * 0], t0);
+            avx2::store(&dst[stride_dst * j + i + cntd * 1], t1);
+          }
+        } else if constexpr (twiddle_unroll_count == 4) {
+          for (std::uint64_t i{}; i < num_columns; i += cntd * 4) {
+            const __m256i w0{avx2::load(tw)};
+            const __m256i wp0{avx2::load(tw + cntd)};
+            const __m256i w1{avx2::load(tw + 2 * cntd)};
+            const __m256i wp1{avx2::load(tw + 3 * cntd)};
+            const __m256i w2{avx2::load(tw + 4 * cntd)};
+            const __m256i wp2{avx2::load(tw + 5 * cntd)};
+            const __m256i w3{avx2::load(tw + 6 * cntd)};
+            const __m256i wp3{avx2::load(tw + 7 * cntd)};
+            tw += 8 * cntd;
+
+            __m256i t0{avx2::load(&src[stride_src * j + i + cntd * 0])};
+            __m256i t1{avx2::load(&src[stride_src * j + i + cntd * 1])};
+            __m256i t2{avx2::load(&src[stride_src * j + i + cntd * 2])};
+            __m256i t3{avx2::load(&src[stride_src * j + i + cntd * 3])};
+            t0 = modmul_type::multiply_normalize(t0, w0, wp0);
+            t1 = modmul_type::multiply_normalize(t1, w1, wp1);
+            t2 = modmul_type::multiply_normalize(t2, w2, wp2);
+            t3 = modmul_type::multiply_normalize(t3, w3, wp3);
+            avx2::store(&dst[stride_dst * j + i + cntd * 0], t0);
+            avx2::store(&dst[stride_dst * j + i + cntd * 1], t1);
+            avx2::store(&dst[stride_dst * j + i + cntd * 2], t2);
+            avx2::store(&dst[stride_dst * j + i + cntd * 3], t3);
+          }
+        } else {
+          throw std::invalid_argument{"Unsupported twiddle unroll count"};
+        }
+      }
+    } else if constexpr (twiddle_mode == TwiddleTableMode::row_factor) {
+      constexpr std::uint64_t values_per_row{5};
+      for (std::uint64_t j{j_start}; j < j_end; ++j) {
+        const std::uint64_t *const row{twiddles + j * values_per_row};
+        __m256i w{avx2::load(row)};
+        const __m256i step{avx2::set1(row[cntd])};
+        const __m256i step_precomp{modmul_type::precompute(step)};
+        for (std::uint64_t i{}; i < num_columns; i += cntd) {
+          const __m256i wp{modmul_type::precompute(w)};
           __m256i t{avx2::load(&src[stride_src * j + i])};
           t = modmul_type::multiply_normalize(t, w, wp);
           avx2::store(&dst[stride_dst * j + i], t);
+          if (i + cntd < num_columns) {
+            w = modmul_type::multiply_normalize(w, step, step_precomp);
+          }
         }
-      } else if constexpr (twiddle_unroll_count == 2) {
-        for (std::uint64_t i{}; i < num_columns; i += cntd * 2) {
-          const __m256i w0{avx2::load(tw)};
-          const __m256i wp0{avx2::load(tw + cntd)};
-          const __m256i w1{avx2::load(tw + 2 * cntd)};
-          const __m256i wp1{avx2::load(tw + 3 * cntd)};
-          tw += 4 * cntd;
+      }
+    } else {
+      constexpr std::uint64_t values_per_row{num_columns};
+      for (std::uint64_t j{j_start}; j < j_end; ++j) {
+        const std::uint64_t *tw{twiddles + j * values_per_row};
+        if constexpr (twiddle_unroll_count == 1) {
+          for (std::uint64_t i{}; i < num_columns; i += cntd) {
+            __m256i w0, wp0;
+            if constexpr (twiddle_mode == TwiddleTableMode::multiplier_only) {
+              w0 = avx2::load(tw);
+              tw += cntd;
+              wp0 = modmul_type::precompute(w0);
+            } else {
+              wp0 = avx2::load(tw);
+              tw += cntd;
+              w0 = modmul_type::reconstruct(wp0);
+            }
 
-          __m256i t0{avx2::load(&src[stride_src * j + i + cntd * 0])};
-          __m256i t1{avx2::load(&src[stride_src * j + i + cntd * 1])};
-          t0 = modmul_type::multiply_normalize(t0, w0, wp0);
-          t1 = modmul_type::multiply_normalize(t1, w1, wp1);
-          avx2::store(&dst[stride_dst * j + i + cntd * 0], t0);
-          avx2::store(&dst[stride_dst * j + i + cntd * 1], t1);
-        }
-      } else if constexpr (twiddle_unroll_count == 4) {
-        for (std::uint64_t i{}; i < num_columns; i += cntd * 4) {
-          const __m256i w0{avx2::load(tw)};
-          const __m256i wp0{avx2::load(tw + cntd)};
-          const __m256i w1{avx2::load(tw + 2 * cntd)};
-          const __m256i wp1{avx2::load(tw + 3 * cntd)};
-          const __m256i w2{avx2::load(tw + 4 * cntd)};
-          const __m256i wp2{avx2::load(tw + 5 * cntd)};
-          const __m256i w3{avx2::load(tw + 6 * cntd)};
-          const __m256i wp3{avx2::load(tw + 7 * cntd)};
-          tw += 8 * cntd;
+            __m256i t{avx2::load(&src[stride_src * j + i])};
+            t = modmul_type::multiply_normalize(t, w0, wp0);
+            avx2::store(&dst[stride_dst * j + i], t);
+          }
+        } else if constexpr (twiddle_unroll_count == 2) {
+          for (std::uint64_t i{}; i < num_columns; i += cntd * 2) {
+            __m256i w0, wp0, w1, wp1;
+            if constexpr (twiddle_mode == TwiddleTableMode::multiplier_only) {
+              w0 = avx2::load(tw);
+              w1 = avx2::load(tw + cntd);
+              tw += 2 * cntd;
+              wp0 = modmul_type::precompute(w0);
+              wp1 = modmul_type::precompute(w1);
+            } else {
+              wp0 = avx2::load(tw);
+              wp1 = avx2::load(tw + cntd);
+              tw += 2 * cntd;
+              w0 = modmul_type::reconstruct(wp0);
+              w1 = modmul_type::reconstruct(wp1);
+            }
 
-          __m256i t0{avx2::load(&src[stride_src * j + i + cntd * 0])};
-          __m256i t1{avx2::load(&src[stride_src * j + i + cntd * 1])};
-          __m256i t2{avx2::load(&src[stride_src * j + i + cntd * 2])};
-          __m256i t3{avx2::load(&src[stride_src * j + i + cntd * 3])};
-          t0 = modmul_type::multiply_normalize(t0, w0, wp0);
-          t1 = modmul_type::multiply_normalize(t1, w1, wp1);
-          t2 = modmul_type::multiply_normalize(t2, w2, wp2);
-          t3 = modmul_type::multiply_normalize(t3, w3, wp3);
-          avx2::store(&dst[stride_dst * j + i + cntd * 0], t0);
-          avx2::store(&dst[stride_dst * j + i + cntd * 1], t1);
-          avx2::store(&dst[stride_dst * j + i + cntd * 2], t2);
-          avx2::store(&dst[stride_dst * j + i + cntd * 3], t3);
+            __m256i t0{avx2::load(&src[stride_src * j + i + cntd * 0])};
+            __m256i t1{avx2::load(&src[stride_src * j + i + cntd * 1])};
+            t0 = modmul_type::multiply_normalize(t0, w0, wp0);
+            t1 = modmul_type::multiply_normalize(t1, w1, wp1);
+            avx2::store(&dst[stride_dst * j + i + cntd * 0], t0);
+            avx2::store(&dst[stride_dst * j + i + cntd * 1], t1);
+          }
+        } else if constexpr (twiddle_unroll_count == 4) {
+          for (std::uint64_t i{}; i < num_columns; i += cntd * 4) {
+            __m256i w0, wp0, w1, wp1, w2, wp2, w3, wp3;
+            if constexpr (twiddle_mode == TwiddleTableMode::multiplier_only) {
+              w0 = avx2::load(tw + 0 * cntd);
+              w1 = avx2::load(tw + 1 * cntd);
+              w2 = avx2::load(tw + 2 * cntd);
+              w3 = avx2::load(tw + 3 * cntd);
+              tw += 4 * cntd;
+              wp0 = modmul_type::precompute(w0);
+              wp1 = modmul_type::precompute(w1);
+              wp2 = modmul_type::precompute(w2);
+              wp3 = modmul_type::precompute(w3);
+            } else {
+              wp0 = avx2::load(tw + 0 * cntd);
+              wp1 = avx2::load(tw + 1 * cntd);
+              wp2 = avx2::load(tw + 2 * cntd);
+              wp3 = avx2::load(tw + 3 * cntd);
+              tw += 4 * cntd;
+              w0 = modmul_type::reconstruct(wp0);
+              w1 = modmul_type::reconstruct(wp1);
+              w2 = modmul_type::reconstruct(wp2);
+              w3 = modmul_type::reconstruct(wp3);
+            }
+
+            __m256i t0{avx2::load(&src[stride_src * j + i + cntd * 0])};
+            __m256i t1{avx2::load(&src[stride_src * j + i + cntd * 1])};
+            __m256i t2{avx2::load(&src[stride_src * j + i + cntd * 2])};
+            __m256i t3{avx2::load(&src[stride_src * j + i + cntd * 3])};
+            t0 = modmul_type::multiply_normalize(t0, w0, wp0);
+            t1 = modmul_type::multiply_normalize(t1, w1, wp1);
+            t2 = modmul_type::multiply_normalize(t2, w2, wp2);
+            t3 = modmul_type::multiply_normalize(t3, w3, wp3);
+            avx2::store(&dst[stride_dst * j + i + cntd * 0], t0);
+            avx2::store(&dst[stride_dst * j + i + cntd * 1], t1);
+            avx2::store(&dst[stride_dst * j + i + cntd * 2], t2);
+            avx2::store(&dst[stride_dst * j + i + cntd * 3], t3);
+          }
+        } else {
+          throw std::invalid_argument{"Unsupported twiddle unroll count"};
         }
-      } else {
-        throw std::invalid_argument{"Unsupported twiddle unroll count"};
       }
     }
   }

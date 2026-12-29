@@ -25,6 +25,17 @@ target_compile_options(test-modulus PRIVATE -fopenmp)
 target_link_libraries(test-modulus Boost::boost GTest::gtest_main)
 gtest_discover_tests(test-modulus)
 
+add_executable(test-modmul-scalar test-modmul-scalar.cpp)
+target_compile_options(test-modmul-scalar PRIVATE ${SVENTT_CXX_FLAGS})
+target_link_libraries(test-modmul-scalar ${SVENTT_LINK_LIBRARIES}
+                      GTest::gtest_main)
+gtest_discover_tests(test-modmul-scalar)
+
+add_executable(test-twiddle test-twiddle.cpp)
+target_compile_options(test-twiddle PRIVATE ${SVENTT_CXX_FLAGS})
+target_link_libraries(test-twiddle ${SVENTT_LINK_LIBRARIES} GTest::gtest_main)
+gtest_discover_tests(test-twiddle)
+
 add_executable(test-fusion test-fusion.cpp)
 target_compile_options(test-fusion PRIVATE ${SVENTT_CXX_FLAGS})
 target_link_libraries(test-fusion ${SVENTT_LINK_LIBRARIES} GTest::gtest_main)

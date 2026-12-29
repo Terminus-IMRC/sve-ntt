@@ -68,6 +68,23 @@ public:
     return bp;
   }
 
+  static std::uint64_t reconstruct(const std::uint64_t bp) noexcept {
+    const unsigned __int128 product{static_cast<unsigned __int128>(bp) * N};
+    return static_cast<std::uint64_t>(product >> 64) +
+           (static_cast<std::uint64_t>(product) != 0);
+  }
+
+  /*
+   * Recover b from the corrected precomputation computed by precompute<true>.
+   * Since N is odd, bp * N is nonzero modulo 2^64 exactly when bp is nonzero.
+   */
+  static __m256i reconstruct(const __m256i bp) noexcept {
+    const __m256i hi{avx2::mulhi_epu64(bp, avx2::set1(N))};
+    const __m256i nonzero{_mm256_andnot_si256(
+        _mm256_cmpeq_epi64(bp, _mm256_setzero_si256()), avx2::set1(1))};
+    return _mm256_add_epi64(hi, nonzero);
+  }
+
   static __m256i add(const __m256i a, const __m256i b) noexcept {
     return avx2::modular::add<N>(a, b);
   }

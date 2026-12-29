@@ -28,6 +28,11 @@ public:
     return b * N_inv;
   }
 
+  static std::uint64_t reconstruct(const std::uint64_t bp) {
+    constexpr std::uint64_t N{modulus_type::get_modulus()};
+    return bp * N;
+  }
+
   static std::uint64_t multiply(const std::uint64_t a, const std::uint64_t b) {
     return multiply(a, b, precompute(b));
   }
