@@ -4,6 +4,9 @@
 
 - Create a dedicated git worktree before starting any work, and do all edits,
   builds, and commits there. Keep the primary checkout clean.
+- If the agent harness provides worktree management tools, use them to create
+  and remove worktrees instead of running `git worktree` directly. Fall back to
+  `git worktree` only when the harness does not provide such tools.
 
 ## Project goal
 
