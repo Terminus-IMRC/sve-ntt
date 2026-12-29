@@ -120,18 +120,23 @@ public:
     const size_type align{size_type{1} << log2_page_size};
     const size_type size{(sizeof(value_type) * len + (align - 1)) &
                          ~(align - 1)};
-    value_type *const p{static_cast<value_type *>(
-        mmap(nullptr, size, PROT_READ | PROT_WRITE,
-             MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE |
-                 (log2_page_size == 0
-                      ? 0
-                      : MAP_HUGETLB | (log2_page_size << MAP_HUGE_SHIFT)),
-             -1, 0))};
+    const int flags{MAP_PRIVATE | MAP_ANONYMOUS};
+    void *p{mmap(nullptr, size, PROT_READ | PROT_WRITE,
+                 flags | (log2_page_size == 0
+                              ? MAP_NORESERVE
+                              : MAP_HUGETLB |
+                                    (log2_page_size << MAP_HUGE_SHIFT)),
+                 -1, 0)};
+    if (p == MAP_FAILED && log2_page_size != 0) {
+      /* Fall back to normal pages if huge pages are unavailable. */
+      p = mmap(nullptr, size, PROT_READ | PROT_WRITE, flags | MAP_NORESERVE,
+               -1, 0);
+    }
     if (p == MAP_FAILED) {
       throw std::bad_alloc{};
     }
 
-    ptr = {p, Deleter{size}};
+    ptr = {static_cast<value_type *>(p), Deleter{size}};
   }
 
   value_type &operator[](const size_type index) { return ptr[index]; }
