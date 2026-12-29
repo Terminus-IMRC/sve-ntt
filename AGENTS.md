@@ -40,6 +40,33 @@ do not use exclusive `#elif` selection for
   architectures when their native patterns are faster. Choose the fastest
   pattern for each ISA while preserving the required semantics and tests.
 
+## Build configuration and ISA detection
+
+- Keep microarchitecture, tuning, and ISA feature selection in compiler flags
+  (for example `CMAKE_CXX_FLAGS` and toolchain files). Do not add project
+  cache options that mirror compiler flags such as target CPU or SVE vector
+  length.
+- CMake detects ISA backends only to select tests, benchmarks, and examples.
+  Detect availability from compiler-predefined macros with compile checks on
+  every configure; do not branch on `CMAKE_SYSTEM_PROCESSOR` or parse compiler
+  flag strings. Use compile-only static-library checks
+  (`CMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY`) with `static_assert` and
+  `try_compile(... NO_CACHE)` so no `main` is needed and flag changes are
+  picked up on reconfiguration. Report the enabled backends at configure time.
+- Keep header availability consistent with the same preprocessor conditions
+  used by CMake. Gate SVE code on SVE support and a fixed vector length
+  (`__ARM_FEATURE_SVE_BITS != 0`). Do not validate supported SVE vector lengths
+  in the top-level header or in CMake; classes that only support specific
+  vector lengths (currently 128, 256, or 512 bits) should reject other lengths
+  where they are used. If SVE is enabled without a fixed vector length, CMake
+  should warn and disable the SVE backend rather than breaking unrelated
+  backends.
+- In `#if` directives, undefined macros evaluate to 0. Use `defined()` for
+  feature-test macros whose meaning is presence, and explicit `== 0` / `!= 0`
+  comparisons for numeric macros. Keep conditions minimal and avoid redundant
+  `defined()` checks on numeric macros unless needed for clarity or to avoid
+  warnings.
+
 ## x86-64 AVX2 / AVX-512 scope
 
 - Integer modmul only. Implement for each backend:
@@ -88,14 +115,17 @@ do not use exclusive `#elif` selection for
 
 ## Testing
 
-- CMake detects AVX2 / AVX-512 availability from `-march=${SVENTT_TARGET_CPU}`
-  and builds the corresponding tests. Use an AVX2-only target such as
-  `znver3` to run AVX2 tests natively on the development machine.
-- On AArch64, CMake detects `__ARM_NEON` and `__ARM_FEATURE_SVE`. ASIMD tests
-  build whenever ASIMD is available; SVE tests additionally require
-  `SVENTT_SVE_VECTOR_BITS`. A target without SVE (for example `cortex-a72`)
-  builds an ASIMD-only test suite, while an SVE target with
-  `SVENTT_SVE_VECTOR_BITS` builds both backends.
+- CMake detects AVX2 / AVX-512 availability from the compiler flags and builds
+  the corresponding tests. Use an AVX2-only target such as
+  `-D CMAKE_CXX_FLAGS="-march=znver3"` to run AVX2 tests natively on the
+  development machine.
+- On AArch64, CMake detects `__ARM_NEON` and fixed SVE vector lengths from the
+  compiler flags. ASIMD tests build whenever ASIMD is available; SVE tests
+  build when the SVE vector length is fixed with `-msve-vector-bits`. A target
+  without SVE (for example `-D CMAKE_CXX_FLAGS="-mcpu=cortex-a72"`) builds an
+  ASIMD-only test suite, while an SVE target with `-msve-vector-bits` builds
+  both backends. If SVE is enabled without a fixed vector length, CMake warns
+  and disables the SVE backend.
 - The `.devcontainer/aarch64-cross` container provides
   `aarch64-linux-gnu-g++`, `qemu-aarch64`, and arm64 test libraries. Run
   cross-compiled test binaries inside the container with
@@ -114,8 +144,6 @@ do not use exclusive `#elif` selection for
 
 - SDE is for functional testing only. Never benchmark under SDE or report SDE
   timings as performance results.
-- Keep `SVENTT_TARGET_CPU` configurable. On x86-64 use `-march`/`-mtune`; on
-  AArch64 keep `-mcpu`/`-mtune` and `-msve-vector-bits` behavior.
 - Tests should compare results against `NTTReference` / scalar modular
   arithmetic. Include tests for both 62-bit test moduli and any extended
   modulus range claimed by a backend.
@@ -135,6 +163,8 @@ do not use exclusive `#elif` selection for
 - Separate semantic groups of statements with a blank line. For example,
   separate load, transpose/compute, and store blocks, or separate stages of
   a shuffle/transpose. Keep closely related statements together.
+- Prefer concise, idiomatic code that relies on language defaults. For example,
+  omit the redundant `return 0` at the end of `main`.
 - Do not write comments that merely restate what a function, variable, or
   type name already makes clear. Keep comments for non-obvious intent,
   constraints, algorithms, rationale, or TODOs.
