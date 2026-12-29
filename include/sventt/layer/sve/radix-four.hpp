@@ -124,31 +124,27 @@ public:
                               omega_n_2cntd_precomp, aux);
       }
 
-      const std::uint64_t *const aux_orig{aux};
-      for (std::uint64_t j{}; j < m; j += n) {
-        aux = aux_orig;
+      svuint64_t omega_n_1i_n40, omega_n_1i_n40_precomp, omega_n_1i_n41,
+          omega_n_1i_n41_precomp, omega_n_2i_n20, omega_n_2i_n20_precomp;
+      for (std::uint64_t i{}; i < n / 4; i += cntd) {
+        load_or_precompute(omega_n_1i_n40, omega_n_1i_n40_precomp, i == 0,
+                           omega_n_cntd, omega_n_cntd_precomp);
+        load_or_precompute(omega_n_1i_n41, omega_n_1i_n41_precomp, i == 0,
+                           omega_n_cntd, omega_n_cntd_precomp);
+        load_or_precompute(omega_n_2i_n20, omega_n_2i_n20_precomp, i == 0,
+                           omega_n_2cntd, omega_n_2cntd_precomp);
 
-        svuint64_t omega_n_1i_n40, omega_n_1i_n40_precomp, omega_n_1i_n41,
-            omega_n_1i_n41_precomp, omega_n_2i_n20, omega_n_2i_n20_precomp;
-        for (std::uint64_t i{}; i < n / 4; i += cntd) {
+        for (std::uint64_t j{}; j < m; j += n) {
           svuint64_t x0, x1, x2, x3;
           x0 = svld1(ptrue, &src[i + j + n / 4 * 0]);
           x1 = svld1(ptrue, &src[i + j + n / 4 * 1]);
           x2 = svld1(ptrue, &src[i + j + n / 4 * 2]);
           x3 = svld1(ptrue, &src[i + j + n / 4 * 3]);
 
-          load_or_precompute(omega_n_1i_n40, omega_n_1i_n40_precomp, i == 0,
-                             omega_n_cntd, omega_n_cntd_precomp);
-          load_or_precompute(omega_n_1i_n41, omega_n_1i_n41_precomp, i == 0,
-                             omega_n_cntd, omega_n_cntd_precomp);
-
           modmul_type::butterfly_forward(x0, x2, omega_n_1i_n40,
                                          omega_n_1i_n40_precomp);
           modmul_type::butterfly_forward(x1, x3, omega_n_1i_n41,
                                          omega_n_1i_n41_precomp);
-
-          load_or_precompute(omega_n_2i_n20, omega_n_2i_n20_precomp, i == 0,
-                             omega_n_2cntd, omega_n_2cntd_precomp);
 
           modmul_type::butterfly_forward(x0, x1, omega_n_2i_n20,
                                          omega_n_2i_n20_precomp);
@@ -359,31 +355,27 @@ public:
                               omega_n_2cntd_precomp, aux);
       }
 
-      const std::uint64_t *const aux_orig{aux};
-      for (std::uint64_t j{}; j < m; j += n) {
-        aux = aux_orig;
+      svuint64_t omega_n_1i_n40, omega_n_1i_n40_precomp, omega_n_1i_n41,
+          omega_n_1i_n41_precomp, omega_n_2i_n20, omega_n_2i_n20_precomp;
+      for (std::uint64_t i{}; i < n / 4; i += cntd) {
+        load_or_precompute(omega_n_2i_n20, omega_n_2i_n20_precomp, i == 0,
+                           omega_n_2cntd, omega_n_2cntd_precomp);
+        load_or_precompute(omega_n_1i_n40, omega_n_1i_n40_precomp, i == 0,
+                           omega_n_cntd, omega_n_cntd_precomp);
+        load_or_precompute(omega_n_1i_n41, omega_n_1i_n41_precomp, i == 0,
+                           omega_n_cntd, omega_n_cntd_precomp);
 
-        svuint64_t omega_n_1i_n40, omega_n_1i_n40_precomp, omega_n_1i_n41,
-            omega_n_1i_n41_precomp, omega_n_2i_n20, omega_n_2i_n20_precomp;
-        for (std::uint64_t i{}; i < n / 4; i += cntd) {
+        for (std::uint64_t j{}; j < m; j += n) {
           svuint64_t x0, x1, x2, x3;
           x0 = svld1(ptrue, &src[i + j + n / 4 * 0]);
           x1 = svld1(ptrue, &src[i + j + n / 4 * 1]);
           x2 = svld1(ptrue, &src[i + j + n / 4 * 2]);
           x3 = svld1(ptrue, &src[i + j + n / 4 * 3]);
 
-          load_or_precompute(omega_n_2i_n20, omega_n_2i_n20_precomp, i == 0,
-                             omega_n_2cntd, omega_n_2cntd_precomp);
-
           modmul_type::butterfly_inverse(x0, x1, omega_n_2i_n20,
                                          omega_n_2i_n20_precomp);
           modmul_type::butterfly_inverse(x2, x3, omega_n_2i_n20,
                                          omega_n_2i_n20_precomp);
-
-          load_or_precompute(omega_n_1i_n40, omega_n_1i_n40_precomp, i == 0,
-                             omega_n_cntd, omega_n_cntd_precomp);
-          load_or_precompute(omega_n_1i_n41, omega_n_1i_n41_precomp, i == 0,
-                             omega_n_cntd, omega_n_cntd_precomp);
 
           modmul_type::butterfly_inverse(x0, x2, omega_n_1i_n40,
                                          omega_n_1i_n40_precomp);
