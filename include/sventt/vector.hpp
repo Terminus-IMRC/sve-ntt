@@ -121,16 +121,16 @@ public:
     const size_type size{(sizeof(value_type) * len + (align - 1)) &
                          ~(align - 1)};
     const int flags{MAP_PRIVATE | MAP_ANONYMOUS};
-    void *p{mmap(nullptr, size, PROT_READ | PROT_WRITE,
-                 flags | (log2_page_size == 0
-                              ? MAP_NORESERVE
-                              : MAP_HUGETLB |
-                                    (log2_page_size << MAP_HUGE_SHIFT)),
-                 -1, 0)};
+    void *p{
+        mmap(nullptr, size, PROT_READ | PROT_WRITE,
+             flags | (log2_page_size == 0
+                          ? MAP_NORESERVE
+                          : MAP_HUGETLB | (log2_page_size << MAP_HUGE_SHIFT)),
+             -1, 0)};
     if (p == MAP_FAILED && log2_page_size != 0) {
       /* Fall back to normal pages if huge pages are unavailable. */
-      p = mmap(nullptr, size, PROT_READ | PROT_WRITE, flags | MAP_NORESERVE,
-               -1, 0);
+      p = mmap(nullptr, size, PROT_READ | PROT_WRITE, flags | MAP_NORESERVE, -1,
+               0);
     }
     if (p == MAP_FAILED) {
       throw std::bad_alloc{};

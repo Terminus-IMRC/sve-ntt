@@ -11,7 +11,9 @@ set(CMAKE_CXX_FLAGS_DEBUG "-g -fno-omit-frame-pointer -fsanitize=address")
 function(sventt_check_source var source)
   set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
   try_compile(${var} SOURCE_FROM_CONTENT check.cpp "${source}" NO_CACHE)
-  set(${var} "${${var}}" PARENT_SCOPE)
+  set(${var}
+      "${${var}}"
+      PARENT_SCOPE)
 endfunction()
 
 sventt_check_source(SVENTT_AVX2_BUILD "static_assert(__AVX2__);")
@@ -28,9 +30,9 @@ message(STATUS "SVENTT_ASIMD_BUILD: ${SVENTT_ASIMD_BUILD}")
 message(STATUS "SVENTT_SVE_BUILD: ${SVENTT_SVE_BUILD}")
 
 if(SVENTT_HAS_SVE AND NOT SVENTT_SVE_BUILD)
-  message(WARNING
-          "SVE backend is disabled because the vector length is not fixed at "
-          "compile time")
+  message(
+    WARNING "SVE backend is disabled because the vector length is not fixed at "
+            "compile time")
 endif()
 
 include(CTest)
