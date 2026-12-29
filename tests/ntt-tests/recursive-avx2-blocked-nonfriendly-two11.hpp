@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright © 2025 Yukimasa Sugizaki
+
+using modulus_type =
+    sventt::Modulus<UINT64_C(0x3a00'0000'0004'8001), UINT64_C(3)>;
+
+using modmul_type = sventt::PAdic64AVX2<modulus_type>;
+
+constexpr std::uint64_t m{std::uint64_t{1} << 11};
+
+using inner_column_kernel_type = sventt::IterativeNTT<
+    modulus_type, std::uint64_t{1} << 6,
+    sventt::RadixEightAVX2Layer<modmul_type, std::uint64_t{1} << 6,
+                                std::uint64_t{1} << 6>,
+    sventt::RadixEightAVX2Layer<modmul_type, std::uint64_t{1} << 6,
+                                std::uint64_t{1} << 3, m>>;
+
+using inner_row_kernel_type = sventt::IterativeNTT<
+    modulus_type, std::uint64_t{1} << 5,
+    sventt::RadixEightAVX2Layer<modmul_type, std::uint64_t{1} << 5,
+                                std::uint64_t{1} << 5>,
+    sventt::RadixFourAVX2Layer<modmul_type, std::uint64_t{1} << 5,
+                               std::uint64_t{1} << 2>>;
+
+using kernel_type =
+    sventt::RecursiveNTT<modulus_type, m,
+                         sventt::BlockedGenericAVX2Layer<
+                             modmul_type, m, inner_column_kernel_type, 8, 2, 16,
+                             sventt::TransposeAVX2InRegister<8, 16>>,
+                         inner_row_kernel_type, true>;
+
+const std::string name{"recursive, AVX2, blocked four-step, non-friendly"};

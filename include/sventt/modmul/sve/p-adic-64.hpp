@@ -26,6 +26,15 @@ public:
     return modulus_type::multiply(b, modulus_type::invert(-N));
   }
 
+  static svuint64_t to_montgomery(const svuint64_t b) {
+    constexpr std::uint64_t R_mod_N{static_cast<std::uint64_t>(
+        (static_cast<unsigned __int128>(UINT64_C(1)) << 64) %
+        modulus_type::get_modulus())};
+    constexpr std::uint64_t R2_mod_N{modulus_type::multiply(R_mod_N, R_mod_N)};
+    const svuint64_t R2{svdup_u64(R2_mod_N)};
+    return multiply_normalize(b, R2, precompute(R2));
+  }
+
   /* Returns N if b is zero, but it does not seem to be problematic. */
   static svuint64_t from_montgomery(const svuint64_t b) {
     constexpr std::uint64_t N{modulus_type::get_modulus()};

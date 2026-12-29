@@ -27,6 +27,9 @@ public:
   static constexpr std::uint64_t get_n(void) { return n; }
 
   static_assert(n >= get_radix());
+  static_assert(inverse_factor == 1 || n == get_radix(),
+                "Multiplying by inverse factor in intermediate layer is not "
+                "supported");
 
   template <class vector_type> static void prepare_forward(vector_type &aux) {
     const std::uint64_t omega_n{modulus_type::get_root_forward(n)};
@@ -70,7 +73,6 @@ public:
         aux.push_back(modmul_type::to_montgomery(m_inv));
       }
     } else {
-      static_assert(inverse_factor == 1);
       const std::uint64_t omega_n{modulus_type::get_root_inverse(n)};
       aux.push_back(modmul_type::to_montgomery(omega_n));
     }

@@ -82,7 +82,8 @@ template <class modmul_type, sventt::TwiddleTableMode mode>
 using ScalarKernel = sventt::RecursiveNTT<
     modulus_type, UINT64_C(1) << 11,
     sventt::GenericScalarLayer<modmul_type, UINT64_C(1) << 11,
-                               ScalarInnerColumn128<UINT64_C(1) << 11>, mode>,
+                               ScalarInnerColumn128<UINT64_C(1) << 11>, 1,
+                               false, mode>,
     ScalarRow16, true>;
 
 #ifdef __AVX2__
@@ -96,7 +97,7 @@ using AVX2Kernel = sventt::RecursiveNTT<
     sventt::GenericAVX2Layer<modmul_type, UINT64_C(1) << 11,
                              InnerColumn128<modmul_type, UINT64_C(1) << 11>, 8,
                              2, sventt::TransposeParallelAVX2InRegister<8, 4>,
-                             false, mode>,
+                             false, 1, false, mode>,
     Row16AVX2<modmul_type>, true>;
 
 template <class modmul_type, sventt::TwiddleTableMode mode>
@@ -105,7 +106,7 @@ using BlockedAVX2Kernel = sventt::RecursiveNTT<
     sventt::BlockedGenericAVX2Layer<
         modmul_type, UINT64_C(1) << 13,
         InnerColumn128<modmul_type, UINT64_C(1) << 13>, 8, 2, 64,
-        sventt::TransposeAVX2InRegister<8, 64>, mode>,
+        sventt::TransposeAVX2InRegister<8, 64>, 1, false, mode>,
     Row64AVX2<modmul_type>, true>;
 
 template <class modmul_type, bool store_multiplier>
