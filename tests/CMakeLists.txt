@@ -38,8 +38,7 @@ add_test(NAME test-inverse-fusion COMMAND test-inverse-fusion)
 
 add_executable(test-lazy-ntt test-lazy-ntt.cpp)
 target_compile_options(test-lazy-ntt PRIVATE ${SVENTT_CXX_FLAGS})
-target_link_libraries(test-lazy-ntt ${SVENTT_LINK_LIBRARIES}
-                      GTest::gtest_main)
+target_link_libraries(test-lazy-ntt ${SVENTT_LINK_LIBRARIES} GTest::gtest_main)
 add_test(NAME test-lazy-ntt COMMAND test-lazy-ntt)
 
 add_executable(bench-modmul-scalar bench-modmul-scalar.cpp)
