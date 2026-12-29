@@ -10,6 +10,7 @@
 #include "sventt/vector.hpp"
 #include "sventt/wrapper.hpp"
 
+#include "sventt/modmul/scalar/extended-harvey-64.hpp"
 #include "sventt/modmul/scalar/fixed-point-64.hpp"
 #include "sventt/modmul/scalar/lazy-fixed-point-64.hpp"
 #include "sventt/modmul/scalar/lazy-p-adic-64.hpp"
@@ -19,7 +20,9 @@
 #include "sventt/layer/scalar/lazy-radix-eight.hpp"
 #include "sventt/layer/scalar/lazy-radix-four.hpp"
 #include "sventt/layer/scalar/lazy-radix-two.hpp"
+#include "sventt/layer/scalar/radix-eight-extended-harvey.hpp"
 #include "sventt/layer/scalar/radix-eight.hpp"
+#include "sventt/layer/scalar/radix-four-extended-harvey.hpp"
 #include "sventt/layer/scalar/radix-four.hpp"
 #include "sventt/layer/scalar/radix-two.hpp"
 
@@ -79,6 +82,7 @@
 #include "sventt/transposition/avx2/common.hpp"
 #include "sventt/transposition/avx2/in-register.hpp"
 
+#include "sventt/modmul/avx2/extended-harvey-64.hpp"
 #include "sventt/modmul/avx2/fixed-point-64.hpp"
 #include "sventt/modmul/avx2/lazy-fixed-point-64.hpp"
 #include "sventt/modmul/avx2/lazy-montgomery-friendly-p-adic-64.hpp"
@@ -91,7 +95,9 @@
 #include "sventt/layer/avx2/lazy-radix-eight.hpp"
 #include "sventt/layer/avx2/lazy-radix-four.hpp"
 #include "sventt/layer/avx2/lazy-radix-two.hpp"
+#include "sventt/layer/avx2/radix-eight-extended-harvey.hpp"
 #include "sventt/layer/avx2/radix-eight.hpp"
+#include "sventt/layer/avx2/radix-four-extended-harvey.hpp"
 #include "sventt/layer/avx2/radix-four.hpp"
 #include "sventt/layer/avx2/radix-two.hpp"
 
