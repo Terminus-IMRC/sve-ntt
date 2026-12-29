@@ -25,6 +25,11 @@ target_compile_options(test-modulus PRIVATE -fopenmp)
 target_link_libraries(test-modulus Boost::boost GTest::gtest_main)
 gtest_discover_tests(test-modulus)
 
+add_executable(test-fusion test-fusion.cpp)
+target_compile_options(test-fusion PRIVATE ${SVENTT_CXX_FLAGS})
+target_link_libraries(test-fusion ${SVENTT_LINK_LIBRARIES} GTest::gtest_main)
+gtest_discover_tests(test-fusion)
+
 add_executable(test-inverse-fusion test-inverse-fusion.cpp)
 target_compile_options(test-inverse-fusion PRIVATE ${SVENTT_CXX_FLAGS})
 target_link_libraries(test-inverse-fusion ${SVENTT_LINK_LIBRARIES}
@@ -123,7 +128,10 @@ set(ntt_test_list
     recursive-scalar-radix2-two5
     recursive-scalar-radix24-two11
     recursive-scalar-radix248-two13
-    recursive-scalar-fourstep-two13)
+    recursive-scalar-fourstep-two13
+    recursive-scalar-fused-fourstep-two13
+    recursive-scalar-fourstep-nonfriendly-two12
+    recursive-scalar-fused-fourstep-nonfriendly-two12)
 if(SVENTT_SVE_BUILD)
   list(
     APPEND
@@ -163,7 +171,11 @@ if(SVENTT_AVX2_BUILD)
     iterative-avx2-extended-harvey-radix8-two12
     recursive-avx2-radix248-two13
     recursive-avx2-fourstep-two13
-    recursive-avx2-blocked-two13)
+    recursive-avx2-blocked-two13
+    recursive-avx2-fused-fourstep-two13
+    recursive-avx2-fused-blocked-two13
+    recursive-avx2-blocked-nonfriendly-two11
+    recursive-avx2-fused-blocked-nonfriendly-two11)
 endif()
 if(SVENTT_AVX512_BUILD)
   list(
