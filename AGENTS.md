@@ -181,6 +181,9 @@ do not use exclusive `#elif` selection for
 - Prefer indexed address expressions such as `&ptr[base + stride * i]` over
   pointer arithmetic such as `aux + offset`, unless an API or surrounding code
   requires otherwise.
+- Basically do not mention file names that are not tracked in the repository
+  tree in code, comments, commit messages, or pull-request text. Describe the
+  motivation or context without naming local-only files.
 - Separate semantic groups of statements with a blank line. For example,
   separate load, transpose/compute, and store blocks, or separate stages of
   a shuffle/transpose. Keep closely related statements together.
