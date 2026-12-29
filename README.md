@@ -61,30 +61,40 @@ You can configure the build depending on the target instruction set.
 
 #### Intel AVX2 and AVX-512 instruction sets
 
-Specify `SVENTT_TARGET_CPU` for the target microarchitecture, which is used as
-the `-march` and `-mtune` options for the compiler.
+Specify the target microarchitecture through the `-march` compiler option.
 For example, when building towards the AMD Zen 4 microarchitecture:
 
 ```console
 $ cmake -S . -B build/ \
     -D CMAKE_BUILD_TYPE=Release \
-    -D SVENTT_TARGET_CPU=znver4
+    -D CMAKE_CXX_FLAGS="-march=znver4 -mtune=znver4"
 $ cmake --build build/
 $ ctest --test-dir build/ --output-on-failure
 ```
 
+You can of course specify the `native` target to build for the host CPU.
+
 See ["x86 Options" section of the GCC
 manual](https://gcc.gnu.org/onlinedocs/gcc/x86-Options.html) for the possible
-values of `SVENTT_TARGET_CPU`.
+values.
 
 
 #### Arm ASIMD (NEON) instruction set
 
-As in the case of x86-64, specify `SVENTT_TARGET_CPU` for the target
-microarchitecture.
+Specify the target microarchitecture through the `-mcpu` compiler option.
+For example, to build towards the Arm Cortex-A72 processor:
+
+```console
+$ cmake -S . -B build/ \
+    -D CMAKE_BUILD_TYPE=Release \
+    -D CMAKE_CXX_FLAGS="-mcpu=cortex-a72 -mtune=cortex-a72"
+$ cmake --build build/
+$ ctest --test-dir build/ --output-on-failure
+```
+
 See ["AArch64 Options" section of the GCC
-manual](https://gcc.gnu.org/onlinedocs/gcc/AArch64-Options.html) for the list of
-microarchitectures; e.g., specify `SVENTT_TARGET_CPU=cortex-a72` for the Arm Cortex-A72 processor.
+manual](https://gcc.gnu.org/onlinedocs/gcc/AArch64-Options.html) for the
+possible values.
 
 
 #### Arm SVE instruction set
@@ -94,15 +104,11 @@ such as the number of shuffle stages, depend on it.
 This library currently supports 128-bit, 256-bit, and 512-bit SVE units, which
 covers all the vector lengths implemented by currently available processors.
 
-The target microarchitecture and vector length are configured through the CMake
-cache variables `SVENTT_TARGET_CPU` and `SVENTT_SVE_VECTOR_BITS`.
-The ASIMD backend is enabled automatically when the target supports ASIMD and
-does not require `SVENTT_SVE_VECTOR_BITS`; for example, an ASIMD-only build can
-use a target without SVE such as `cortex-a72`. SVE and ASIMD can be used
-together on targets that support both.
-The example combinations of these values are as follows:
+To specify the vector length, use the `-msve-vector-bits` compiler option.
+The example combinations of microarchitectures and vector lengths are as
+follows:
 
-| Microarchitecture (processor) | `SVENTT_TARGET_CPU` | `SVENTT_SVE_VECTOR_BITS` |
+| Microarchitecture (processor) | `-mcpu` | `-msve-vector-bits` |
 | -- | -- | -- |
 | Arm Neoverse N2 (Alibaba Yitian 710, Microsoft Azure Cobalt 100) | `neoverse-n2` | `128` |
 | Arm Neoverse N3 (Google Axion N4A) | `neoverse-n3` | `128` |
@@ -123,8 +129,7 @@ processor, run the following commands:
 ```console
 $ cmake -S . -B build/ \
     -D CMAKE_BUILD_TYPE=Release \
-    -D SVENTT_TARGET_CPU=a64fx \
-    -D SVENTT_SVE_VECTOR_BITS=512
+    -D CMAKE_CXX_FLAGS="-mcpu=a64fx -mtune=a64fx -msve-vector-bits=512"
 $ cmake --build build/
 $ ctest --test-dir build/ --output-on-failure
 ```
@@ -138,8 +143,7 @@ For example, to run 128-bit SVE tests with QEMU:
 ```console
 $ cmake -S . -B build/ \
     -D CMAKE_BUILD_TYPE=Release \
-    -D SVENTT_TARGET_CPU=neoverse-v2 \
-    -D SVENTT_SVE_VECTOR_BITS=128 \
+    -D CMAKE_CXX_FLAGS="-mcpu=neoverse-v2 -mtune=neoverse-v2 -msve-vector-bits=128" \
     -D CMAKE_CROSSCOMPILING_EMULATOR='qemu-aarch64;-cpu;max,sve128=on'
 $ cmake --build build/
 $ ctest --test-dir build/ --output-on-failure
