@@ -48,10 +48,12 @@ $ sudo apt update
 $ sudo apt install build-essential cmake libboost-dev libgtest-dev libbenchmark-dev
 ```
 
-Or, you can use the provided [Development Containers](https://containers.dev/);
-use [`aarch64-native`](.devcontainer/aarch64-native) for the native build on ARM
-processors, or [`aarch64-cross`](.devcontainer/aarch64-cross) for
-cross-compilation.
+Or, you can use the provided [Development Containers](https://containers.dev/).
+Use the configuration that matches your environment:
+
+- [`native`](.devcontainer/native) for native builds on x86-64 or AArch64
+- [`aarch64-cross`](.devcontainer/aarch64-cross) for AArch64 cross builds
+- [`amd64-cross`](.devcontainer/amd64-cross) for x86-64 cross builds
 
 
 ### Running tests
