@@ -147,7 +147,7 @@ using avx2_friendly_generic_kernel_type = sventt::RecursiveNTT<
         avx2_modmul_friendly_type, UINT64_C(2048),
         avx2_friendly_column_kernel_type, UINT64_C(8), UINT64_C(2),
         sventt::TransposeParallelAVX2InRegister<UINT64_C(8), UINT64_C(16)>,
-        false, 1, true>,
+        false, 1, true, sventt::TwiddleTableMode::full>,
     avx2_friendly_row_kernel_type, false>;
 
 using avx2_friendly_blocked_kernel_type = sventt::RecursiveNTT<
@@ -192,6 +192,285 @@ TEST(Fusion, AVX2FriendlyBlocked) {
 
 TEST(Fusion, AVX2NonfriendlyBlocked) {
   check_kernel<avx2_nonfriendly_blocked_kernel_type>();
+}
+
+#endif
+
+#if defined(__ARM_NEON)
+
+using asimd_modmul_friendly_type = sventt::PAdic64ASIMD<modulus_friendly_type>;
+using asimd_modmul_nonfriendly_type =
+    sventt::PAdic64ASIMD<modulus_nonfriendly_type>;
+
+constexpr std::uint64_t asimd_m{std::uint64_t{1} << 13};
+
+template <class modulus_type_, class modmul_type, std::uint64_t inverse_factor>
+using asimd_column_kernel_type = sventt::IterativeNTT<
+    modulus_type_, std::uint64_t{1} << 7,
+    sventt::RadixEightASIMDLayer<modmul_type, std::uint64_t{1} << 7,
+                                 std::uint64_t{1} << 7>,
+    sventt::RadixFourASIMDLayer<modmul_type, std::uint64_t{1} << 7,
+                                std::uint64_t{1} << 4>,
+    sventt::RadixFourASIMDLayer<modmul_type, std::uint64_t{1} << 7,
+                                std::uint64_t{1} << 2, inverse_factor>>;
+
+template <class modulus_type_, class modmul_type>
+using asimd_row_kernel_type = sventt::IterativeNTT<
+    modulus_type_, std::uint64_t{1} << 6,
+    sventt::RadixEightASIMDLayer<modmul_type, std::uint64_t{1} << 6,
+                                 std::uint64_t{1} << 6>,
+    sventt::RadixEightASIMDLayer<modmul_type, std::uint64_t{1} << 6,
+                                 std::uint64_t{1} << 3>>;
+
+using asimd_friendly_column_kernel_type =
+    asimd_column_kernel_type<modulus_friendly_type, asimd_modmul_friendly_type,
+                             asimd_m>;
+using asimd_friendly_column_no_scale_kernel_type =
+    asimd_column_kernel_type<modulus_friendly_type, asimd_modmul_friendly_type,
+                             1>;
+using asimd_friendly_row_kernel_type =
+    asimd_row_kernel_type<modulus_friendly_type, asimd_modmul_friendly_type>;
+
+using asimd_friendly_generic_kernel_type = sventt::RecursiveNTT<
+    modulus_friendly_type, asimd_m,
+    sventt::GenericASIMDLayer<asimd_modmul_friendly_type, asimd_m,
+                              asimd_friendly_column_kernel_type, 8, 2,
+                              sventt::TransposeParallelASIMDInRegister<8, 64>,
+                              false, 1, true, sventt::TwiddleTableMode::full>,
+    asimd_friendly_row_kernel_type, false>;
+
+using asimd_friendly_generic_inverse_factor_kernel_type = sventt::RecursiveNTT<
+    modulus_friendly_type, asimd_m,
+    sventt::GenericASIMDLayer<asimd_modmul_friendly_type, asimd_m,
+                              asimd_friendly_column_no_scale_kernel_type, 8, 2,
+                              sventt::TransposeParallelASIMDInRegister<8, 64>,
+                              false, asimd_m, true,
+                              sventt::TwiddleTableMode::full>,
+    asimd_friendly_row_kernel_type, false>;
+
+using asimd_friendly_blocked_kernel_type = sventt::RecursiveNTT<
+    modulus_friendly_type, asimd_m,
+    sventt::BlockedGenericASIMDLayer<
+        asimd_modmul_friendly_type, asimd_m, asimd_friendly_column_kernel_type,
+        8, 2, 64, sventt::TransposeASIMDInRegister<8, 64>, 1, true,
+        sventt::TwiddleTableMode::full>,
+    asimd_friendly_row_kernel_type, false>;
+
+using asimd_nonfriendly_column_kernel_type =
+    asimd_column_kernel_type<modulus_nonfriendly_type,
+                             asimd_modmul_nonfriendly_type, asimd_m>;
+using asimd_nonfriendly_row_kernel_type =
+    asimd_row_kernel_type<modulus_nonfriendly_type,
+                          asimd_modmul_nonfriendly_type>;
+using asimd_nonfriendly_blocked_kernel_type =
+    sventt::RecursiveNTT<modulus_nonfriendly_type, asimd_m,
+                         sventt::BlockedGenericASIMDLayer<
+                             asimd_modmul_nonfriendly_type, asimd_m,
+                             asimd_nonfriendly_column_kernel_type, 8, 2, 64,
+                             sventt::TransposeASIMDInRegister<8, 64>, 1, true,
+                             sventt::TwiddleTableMode::full>,
+                         asimd_nonfriendly_row_kernel_type, false>;
+
+TEST(Fusion, ASIMDFriendlyGeneric) {
+  check_kernel<asimd_friendly_generic_kernel_type>();
+}
+
+TEST(Fusion, ASIMDFriendlyGenericInverseFactor) {
+  check_kernel<asimd_friendly_generic_inverse_factor_kernel_type>();
+}
+
+TEST(Fusion, ASIMDFriendlyBlocked) {
+  check_kernel<asimd_friendly_blocked_kernel_type>();
+}
+
+TEST(Fusion, ASIMDNonfriendlyBlocked) {
+  check_kernel<asimd_nonfriendly_blocked_kernel_type>();
+}
+
+#endif
+
+#if defined(__ARM_FEATURE_SVE) && __ARM_FEATURE_SVE_BITS != 0
+
+using sve_modmul_friendly_type = sventt::PAdic64SVE<modulus_friendly_type>;
+using sve_modmul_nonfriendly_type =
+    sventt::PAdic64SVE<modulus_nonfriendly_type>;
+
+constexpr std::uint64_t sve_m{std::uint64_t{1} << 13};
+
+template <class modulus_type_, class modmul_type, std::uint64_t inverse_factor>
+using sve_column_kernel_type = sventt::IterativeNTT<
+    modulus_type_, std::uint64_t{1} << 7,
+    sventt::RadixEightSVELayer<modmul_type, std::uint64_t{1} << 7,
+                               std::uint64_t{1} << 7>,
+    sventt::RadixTwoSVELayer<modmul_type, std::uint64_t{1} << 7,
+                             std::uint64_t{1} << 4>,
+    sventt::RadixTwoSVELayer<modmul_type, std::uint64_t{1} << 7,
+                             std::uint64_t{1} << 3>,
+    sventt::RadixFourSVELayer<modmul_type, std::uint64_t{1} << 7,
+                              std::uint64_t{1} << 2, inverse_factor>>;
+
+template <class modulus_type_, class modmul_type>
+using sve_row_kernel_type = sventt::IterativeNTT<
+    modulus_type_, std::uint64_t{1} << 6,
+    sventt::RadixEightSVELayer<modmul_type, std::uint64_t{1} << 6,
+                               std::uint64_t{1} << 6>,
+    sventt::RadixEightSVELayer<modmul_type, std::uint64_t{1} << 6,
+                               std::uint64_t{1} << 3>>;
+
+using sve_friendly_column_kernel_type =
+    sve_column_kernel_type<modulus_friendly_type, sve_modmul_friendly_type,
+                           sve_m>;
+using sve_friendly_column_no_scale_kernel_type =
+    sve_column_kernel_type<modulus_friendly_type, sve_modmul_friendly_type, 1>;
+using sve_friendly_row_kernel_type =
+    sve_row_kernel_type<modulus_friendly_type, sve_modmul_friendly_type>;
+
+using sve_friendly_generic_kernel_type = sventt::RecursiveNTT<
+    modulus_friendly_type, sve_m,
+    sventt::GenericSVELayer<sve_modmul_friendly_type, sve_m,
+                            sve_friendly_column_kernel_type, 8, 2,
+                            sventt::TransposeParallelSVEInRegister<8, 64>,
+                            false, 1, true, sventt::TwiddleTableMode::full>,
+    sve_friendly_row_kernel_type, false>;
+
+using sve_friendly_generic_inverse_factor_kernel_type = sventt::RecursiveNTT<
+    modulus_friendly_type, sve_m,
+    sventt::GenericSVELayer<sve_modmul_friendly_type, sve_m,
+                            sve_friendly_column_no_scale_kernel_type, 8, 2,
+                            sventt::TransposeParallelSVEInRegister<8, 64>,
+                            false, sve_m, true, sventt::TwiddleTableMode::full>,
+    sve_friendly_row_kernel_type, false>;
+
+using sve_friendly_blocked_kernel_type = sventt::RecursiveNTT<
+    modulus_friendly_type, sve_m,
+    sventt::BlockedGenericSVELayer<sve_modmul_friendly_type, sve_m,
+                                   sve_friendly_column_kernel_type, 8, 2, 64,
+                                   sventt::TransposeSVEInRegister<8, 64>, 1,
+                                   true, sventt::TwiddleTableMode::full>,
+    sve_friendly_row_kernel_type, false>;
+
+using sve_nonfriendly_column_kernel_type =
+    sve_column_kernel_type<modulus_nonfriendly_type,
+                           sve_modmul_nonfriendly_type, sve_m>;
+using sve_nonfriendly_row_kernel_type =
+    sve_row_kernel_type<modulus_nonfriendly_type, sve_modmul_nonfriendly_type>;
+using sve_nonfriendly_blocked_kernel_type = sventt::RecursiveNTT<
+    modulus_nonfriendly_type, sve_m,
+    sventt::BlockedGenericSVELayer<sve_modmul_nonfriendly_type, sve_m,
+                                   sve_nonfriendly_column_kernel_type, 8, 2, 64,
+                                   sventt::TransposeSVEInRegister<8, 64>, 1,
+                                   true, sventt::TwiddleTableMode::full>,
+    sve_nonfriendly_row_kernel_type, false>;
+
+TEST(Fusion, SVEFriendlyGeneric) {
+  check_kernel<sve_friendly_generic_kernel_type>();
+}
+
+TEST(Fusion, SVEFriendlyGenericInverseFactor) {
+  check_kernel<sve_friendly_generic_inverse_factor_kernel_type>();
+}
+
+TEST(Fusion, SVEFriendlyBlocked) {
+  check_kernel<sve_friendly_blocked_kernel_type>();
+}
+
+TEST(Fusion, SVENonfriendlyBlocked) {
+  check_kernel<sve_nonfriendly_blocked_kernel_type>();
+}
+
+#endif
+
+#if defined(__AVX512F__)
+
+using avx512_modmul_friendly_type =
+    sventt::PAdic64AVX512<modulus_friendly_type>;
+using avx512_modmul_nonfriendly_type =
+    sventt::PAdic64AVX512<modulus_nonfriendly_type>;
+
+constexpr std::uint64_t avx512_m{std::uint64_t{1} << 13};
+
+template <class modulus_type_, class modmul_type, std::uint64_t inverse_factor>
+using avx512_column_kernel_type = sventt::IterativeNTT<
+    modulus_type_, std::uint64_t{1} << 7,
+    sventt::RadixEightAVX512Layer<modmul_type, std::uint64_t{1} << 7,
+                                  std::uint64_t{1} << 7>,
+    sventt::RadixFourAVX512Layer<modmul_type, std::uint64_t{1} << 7,
+                                 std::uint64_t{1} << 4>,
+    sventt::RadixFourAVX512Layer<modmul_type, std::uint64_t{1} << 7,
+                                 std::uint64_t{1} << 2, inverse_factor>>;
+
+template <class modulus_type_, class modmul_type>
+using avx512_row_kernel_type = sventt::IterativeNTT<
+    modulus_type_, std::uint64_t{1} << 6,
+    sventt::RadixEightAVX512Layer<modmul_type, std::uint64_t{1} << 6,
+                                  std::uint64_t{1} << 6>,
+    sventt::RadixEightAVX512Layer<modmul_type, std::uint64_t{1} << 6,
+                                  std::uint64_t{1} << 3>>;
+
+using avx512_friendly_column_kernel_type =
+    avx512_column_kernel_type<modulus_friendly_type,
+                              avx512_modmul_friendly_type, avx512_m>;
+using avx512_friendly_column_no_scale_kernel_type =
+    avx512_column_kernel_type<modulus_friendly_type,
+                              avx512_modmul_friendly_type, 1>;
+using avx512_friendly_row_kernel_type =
+    avx512_row_kernel_type<modulus_friendly_type, avx512_modmul_friendly_type>;
+
+using avx512_friendly_generic_kernel_type = sventt::RecursiveNTT<
+    modulus_friendly_type, avx512_m,
+    sventt::GenericAVX512Layer<avx512_modmul_friendly_type, avx512_m,
+                               avx512_friendly_column_kernel_type, 8, 2,
+                               sventt::TransposeParallelAVX512InRegister<8, 64>,
+                               false, 1, true, sventt::TwiddleTableMode::full>,
+    avx512_friendly_row_kernel_type, false>;
+
+using avx512_friendly_generic_inverse_factor_kernel_type = sventt::RecursiveNTT<
+    modulus_friendly_type, avx512_m,
+    sventt::GenericAVX512Layer<
+        avx512_modmul_friendly_type, avx512_m,
+        avx512_friendly_column_no_scale_kernel_type, 8, 2,
+        sventt::TransposeParallelAVX512InRegister<8, 64>, false, avx512_m, true,
+        sventt::TwiddleTableMode::full>,
+    avx512_friendly_row_kernel_type, false>;
+
+using avx512_friendly_blocked_kernel_type =
+    sventt::RecursiveNTT<modulus_friendly_type, avx512_m,
+                         sventt::BlockedGenericAVX512Layer<
+                             avx512_modmul_friendly_type, avx512_m,
+                             avx512_friendly_column_kernel_type, 8, 2, 64,
+                             sventt::TransposeAVX512InRegister<8, 64>, 1, true,
+                             sventt::TwiddleTableMode::full>,
+                         avx512_friendly_row_kernel_type, false>;
+
+using avx512_nonfriendly_column_kernel_type =
+    avx512_column_kernel_type<modulus_nonfriendly_type,
+                              avx512_modmul_nonfriendly_type, avx512_m>;
+using avx512_nonfriendly_row_kernel_type =
+    avx512_row_kernel_type<modulus_nonfriendly_type,
+                           avx512_modmul_nonfriendly_type>;
+using avx512_nonfriendly_blocked_kernel_type =
+    sventt::RecursiveNTT<modulus_nonfriendly_type, avx512_m,
+                         sventt::BlockedGenericAVX512Layer<
+                             avx512_modmul_nonfriendly_type, avx512_m,
+                             avx512_nonfriendly_column_kernel_type, 8, 2, 64,
+                             sventt::TransposeAVX512InRegister<8, 64>, 1, true,
+                             sventt::TwiddleTableMode::full>,
+                         avx512_nonfriendly_row_kernel_type, false>;
+
+TEST(Fusion, AVX512FriendlyGeneric) {
+  check_kernel<avx512_friendly_generic_kernel_type>();
+}
+
+TEST(Fusion, AVX512FriendlyGenericInverseFactor) {
+  check_kernel<avx512_friendly_generic_inverse_factor_kernel_type>();
+}
+
+TEST(Fusion, AVX512FriendlyBlocked) {
+  check_kernel<avx512_friendly_blocked_kernel_type>();
+}
+
+TEST(Fusion, AVX512NonfriendlyBlocked) {
+  check_kernel<avx512_nonfriendly_blocked_kernel_type>();
 }
 
 #endif

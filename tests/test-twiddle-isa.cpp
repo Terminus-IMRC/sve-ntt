@@ -65,7 +65,7 @@ using ASIMDGenericKernel = sventt::RecursiveNTT<
     sventt::GenericASIMDLayer<
         modmul_type, UINT64_C(1) << 13,
         InnerColumn128ASIMD<modmul_type, UINT64_C(1) << 13>, 8, 2,
-        sventt::TransposeParallelASIMDInRegister<8, 64>, false, 1, mode>,
+        sventt::TransposeParallelASIMDInRegister<8, 64>, false, 1, false, mode>,
     Row64ASIMD<modmul_type>, true>;
 
 template <class modmul_type, sventt::TwiddleTableMode mode>
@@ -74,7 +74,7 @@ using ASIMDBlockedKernel = sventt::RecursiveNTT<
     sventt::BlockedGenericASIMDLayer<
         modmul_type, UINT64_C(1) << 13,
         InnerColumn128ASIMD<modmul_type, UINT64_C(1) << 13>, 8, 2, 64,
-        sventt::TransposeASIMDInRegister<8, 64>, 1, mode>,
+        sventt::TransposeASIMDInRegister<8, 64>, 1, false, mode>,
     Row64ASIMD<modmul_type>, true>;
 
 template <class modmul_type, sventt::TwiddleTableMode mode>
@@ -84,7 +84,7 @@ using ASIMDOuterInverseKernel =
                              modmul_type, UINT64_C(1) << 13,
                              InnerColumn128ASIMD<modmul_type, UINT64_C(1)>, 8,
                              2, sventt::TransposeParallelASIMDInRegister<8, 64>,
-                             false, UINT64_C(1) << 13, mode>,
+                             false, UINT64_C(1) << 13, false, mode>,
                          Row64ASIMD<modmul_type>, false>;
 
 template <class modmul_type>
@@ -139,7 +139,7 @@ using SVEGenericKernel = sventt::RecursiveNTT<
     sventt::GenericSVELayer<modmul_type, UINT64_C(1) << 13,
                             InnerColumn128SVE<modmul_type, UINT64_C(1) << 13>,
                             8, 2, sventt::TransposeParallelSVEInRegister<8, 64>,
-                            false, 1, mode>,
+                            false, 1, false, mode>,
     Row64SVE<modmul_type>, true>;
 
 template <class modmul_type, sventt::TwiddleTableMode mode>
@@ -148,7 +148,7 @@ using SVEOuterInverseKernel = sventt::RecursiveNTT<
     sventt::GenericSVELayer<modmul_type, UINT64_C(1) << 13,
                             InnerColumn128SVE<modmul_type, UINT64_C(1)>, 8, 2,
                             sventt::TransposeParallelSVEInRegister<8, 64>,
-                            false, UINT64_C(1) << 13, mode>,
+                            false, UINT64_C(1) << 13, false, mode>,
     Row64SVE<modmul_type>, false>;
 
 template <class modmul_type, sventt::TwiddleTableMode mode>
@@ -157,7 +157,7 @@ using SVEBlockedKernel = sventt::RecursiveNTT<
     sventt::BlockedGenericSVELayer<
         modmul_type, UINT64_C(1) << 13,
         InnerColumn128SVE<modmul_type, UINT64_C(1) << 13>, 8, 2, 64,
-        sventt::TransposeSVEInRegister<8, 64>, 1, mode>,
+        sventt::TransposeSVEInRegister<8, 64>, 1, false, mode>,
     Row64SVE<modmul_type>, true>;
 
 template <class modmul_type>
@@ -239,7 +239,8 @@ using AVX512GenericKernel = sventt::RecursiveNTT<
     sventt::GenericAVX512Layer<
         modmul_type, UINT64_C(1) << 13,
         InnerColumn128AVX512<modmul_type, UINT64_C(1) << 13>, 8, 2,
-        sventt::TransposeParallelAVX512InRegister<8, 64>, false, 1, mode>,
+        sventt::TransposeParallelAVX512InRegister<8, 64>, false, 1, false,
+        mode>,
     Row64AVX512<modmul_type>, true>;
 
 template <class modmul_type, sventt::TwiddleTableMode mode>
@@ -248,7 +249,7 @@ using AVX512BlockedKernel = sventt::RecursiveNTT<
     sventt::BlockedGenericAVX512Layer<
         modmul_type, UINT64_C(1) << 13,
         InnerColumn128AVX512<modmul_type, UINT64_C(1) << 13>, 8, 2, 64,
-        sventt::TransposeAVX512InRegister<8, 64>, 1, mode>,
+        sventt::TransposeAVX512InRegister<8, 64>, 1, false, mode>,
     Row64AVX512<modmul_type>, true>;
 
 template <class modmul_type, sventt::TwiddleTableMode mode>
@@ -258,7 +259,7 @@ using AVX512OuterInverseKernel = sventt::RecursiveNTT<
                                InnerColumn128AVX512<modmul_type, UINT64_C(1)>,
                                8, 2,
                                sventt::TransposeParallelAVX512InRegister<8, 64>,
-                               false, UINT64_C(1) << 13, mode>,
+                               false, UINT64_C(1) << 13, false, mode>,
     Row64AVX512<modmul_type>, false>;
 
 template <class modmul_type>

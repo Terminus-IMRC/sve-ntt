@@ -38,6 +38,7 @@ using Row64AVX2 = sventt::IterativeNTT<
     modulus_type, UINT64_C(64),
     sventt::RadixEightAVX2Layer<modmul_type, UINT64_C(64), UINT64_C(64)>,
     sventt::RadixEightAVX2Layer<modmul_type, UINT64_C(64), UINT64_C(8)>>;
+#endif
 
 #endif
 

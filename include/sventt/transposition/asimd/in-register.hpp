@@ -47,6 +47,96 @@ public:
       }
     }
   }
+
+  template <class modmul_type>
+  static void transpose_twiddle_before(
+      std::uint64_t *const dst, const std::uint64_t *const src,
+      const std::uint64_t src_rows, const std::uint64_t src_cols,
+      const std::uint64_t ld_dst, const std::uint64_t ld_src,
+      const std::uint64_t *const twiddles, const std::uint64_t twiddle_ld,
+      const std::uint64_t column_offset) {
+    if (src_rows % block_rows != 0 || src_cols % block_cols != 0) {
+      throw std::invalid_argument{
+          "Matrix dimensions are not divisible by block dimensions"};
+    }
+    if (block_rows % asimd::cntd != 0 || block_cols % asimd::cntd != 0) {
+      throw std::invalid_argument{
+          "Block dimensions are not divisible by ASIMD vector length"};
+    }
+
+    for (std::uint64_t i{}; i < src_rows; i += block_rows) {
+      for (std::uint64_t j{}; j < src_cols; j += block_cols) {
+        for (std::uint64_t ii{}; ii < block_rows; ii += asimd::cntd) {
+          for (std::uint64_t jj{}; jj < block_cols; jj += asimd::cntd) {
+            const std::uint64_t col{column_offset + j + jj};
+            const std::uint64_t *const tw0{
+                &twiddles[(i + ii + 0) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw1{
+                &twiddles[(i + ii + 1) * twiddle_ld + 2 * col]};
+            uint64x2_t x0, x1;
+
+            x0 = asimd::load(&src[ld_src * (i + ii + 0) + j + jj]);
+            x1 = asimd::load(&src[ld_src * (i + ii + 1) + j + jj]);
+
+            x0 = modmul_type::multiply_normalize(
+                x0, asimd::load(tw0), asimd::load(&tw0[asimd::cntd]));
+            x1 = modmul_type::multiply_normalize(
+                x1, asimd::load(tw1), asimd::load(&tw1[asimd::cntd]));
+
+            asimd::transpose_2x2(x0, x1);
+
+            asimd::store(&dst[ld_dst * (j + jj + 0) + i + ii], x0);
+            asimd::store(&dst[ld_dst * (j + jj + 1) + i + ii], x1);
+          }
+        }
+      }
+    }
+  }
+
+  template <class modmul_type>
+  static void transpose_twiddle_after(
+      std::uint64_t *const dst, const std::uint64_t *const src,
+      const std::uint64_t src_rows, const std::uint64_t src_cols,
+      const std::uint64_t ld_dst, const std::uint64_t ld_src,
+      const std::uint64_t *const twiddles, const std::uint64_t twiddle_ld,
+      const std::uint64_t column_offset) {
+    if (src_rows % block_rows != 0 || src_cols % block_cols != 0) {
+      throw std::invalid_argument{
+          "Matrix dimensions are not divisible by block dimensions"};
+    }
+    if (block_rows % asimd::cntd != 0 || block_cols % asimd::cntd != 0) {
+      throw std::invalid_argument{
+          "Block dimensions are not divisible by ASIMD vector length"};
+    }
+
+    for (std::uint64_t i{}; i < src_rows; i += block_rows) {
+      for (std::uint64_t j{}; j < src_cols; j += block_cols) {
+        for (std::uint64_t ii{}; ii < block_rows; ii += asimd::cntd) {
+          for (std::uint64_t jj{}; jj < block_cols; jj += asimd::cntd) {
+            const std::uint64_t col{column_offset + i + ii};
+            const std::uint64_t *const tw0{
+                &twiddles[(j + jj + 0) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw1{
+                &twiddles[(j + jj + 1) * twiddle_ld + 2 * col]};
+            uint64x2_t x0, x1;
+
+            x0 = asimd::load(&src[ld_src * (i + ii + 0) + j + jj]);
+            x1 = asimd::load(&src[ld_src * (i + ii + 1) + j + jj]);
+
+            asimd::transpose_2x2(x0, x1);
+
+            x0 = modmul_type::multiply_normalize(
+                x0, asimd::load(tw0), asimd::load(&tw0[asimd::cntd]));
+            x1 = modmul_type::multiply_normalize(
+                x1, asimd::load(tw1), asimd::load(&tw1[asimd::cntd]));
+
+            asimd::store(&dst[ld_dst * (j + jj + 0) + i + ii], x0);
+            asimd::store(&dst[ld_dst * (j + jj + 1) + i + ii], x1);
+          }
+        }
+      }
+    }
+  }
 };
 
 template <std::uint64_t block_rows, std::uint64_t block_cols>
@@ -84,6 +174,98 @@ public:
             x1 = asimd::load(&src[ld_src * (i + ii + 1) + j + jj]);
 
             asimd::transpose_2x2(x0, x1);
+
+            asimd::store(&dst[ld_dst * (j + jj + 0) + i + ii], x0);
+            asimd::store(&dst[ld_dst * (j + jj + 1) + i + ii], x1);
+          }
+        }
+      }
+    }
+  }
+
+  template <class modmul_type>
+  static void transpose_twiddle_before(
+      std::uint64_t *const dst, const std::uint64_t *const src,
+      const std::uint64_t src_rows, const std::uint64_t src_cols,
+      const std::uint64_t ld_dst, const std::uint64_t ld_src,
+      const std::uint64_t *const twiddles, const std::uint64_t twiddle_ld,
+      const std::uint64_t column_offset) {
+    if (src_rows % block_rows != 0 || src_cols % block_cols != 0) {
+      throw std::invalid_argument{
+          "Matrix dimensions are not divisible by block dimensions"};
+    }
+    if (block_rows % asimd::cntd != 0 || block_cols % asimd::cntd != 0) {
+      throw std::invalid_argument{
+          "Block dimensions are not divisible by ASIMD vector length"};
+    }
+
+#pragma omp for collapse(2)
+    for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
+      for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
+        for (std::uint64_t ii = 0; ii < block_rows; ii += asimd::cntd) {
+          for (std::uint64_t jj = 0; jj < block_cols; jj += asimd::cntd) {
+            const std::uint64_t col{column_offset + j + jj};
+            const std::uint64_t *const tw0{
+                &twiddles[(i + ii + 0) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw1{
+                &twiddles[(i + ii + 1) * twiddle_ld + 2 * col]};
+            uint64x2_t x0, x1;
+
+            x0 = asimd::load(&src[ld_src * (i + ii + 0) + j + jj]);
+            x1 = asimd::load(&src[ld_src * (i + ii + 1) + j + jj]);
+
+            x0 = modmul_type::multiply_normalize(
+                x0, asimd::load(tw0), asimd::load(&tw0[asimd::cntd]));
+            x1 = modmul_type::multiply_normalize(
+                x1, asimd::load(tw1), asimd::load(&tw1[asimd::cntd]));
+
+            asimd::transpose_2x2(x0, x1);
+
+            asimd::store(&dst[ld_dst * (j + jj + 0) + i + ii], x0);
+            asimd::store(&dst[ld_dst * (j + jj + 1) + i + ii], x1);
+          }
+        }
+      }
+    }
+  }
+
+  template <class modmul_type>
+  static void transpose_twiddle_after(
+      std::uint64_t *const dst, const std::uint64_t *const src,
+      const std::uint64_t src_rows, const std::uint64_t src_cols,
+      const std::uint64_t ld_dst, const std::uint64_t ld_src,
+      const std::uint64_t *const twiddles, const std::uint64_t twiddle_ld,
+      const std::uint64_t column_offset) {
+    if (src_rows % block_rows != 0 || src_cols % block_cols != 0) {
+      throw std::invalid_argument{
+          "Matrix dimensions are not divisible by block dimensions"};
+    }
+    if (block_rows % asimd::cntd != 0 || block_cols % asimd::cntd != 0) {
+      throw std::invalid_argument{
+          "Block dimensions are not divisible by ASIMD vector length"};
+    }
+
+#pragma omp for collapse(2)
+    for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
+      for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
+        for (std::uint64_t ii = 0; ii < block_rows; ii += asimd::cntd) {
+          for (std::uint64_t jj = 0; jj < block_cols; jj += asimd::cntd) {
+            const std::uint64_t col{column_offset + i + ii};
+            const std::uint64_t *const tw0{
+                &twiddles[(j + jj + 0) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw1{
+                &twiddles[(j + jj + 1) * twiddle_ld + 2 * col]};
+            uint64x2_t x0, x1;
+
+            x0 = asimd::load(&src[ld_src * (i + ii + 0) + j + jj]);
+            x1 = asimd::load(&src[ld_src * (i + ii + 1) + j + jj]);
+
+            asimd::transpose_2x2(x0, x1);
+
+            x0 = modmul_type::multiply_normalize(
+                x0, asimd::load(tw0), asimd::load(&tw0[asimd::cntd]));
+            x1 = modmul_type::multiply_normalize(
+                x1, asimd::load(tw1), asimd::load(&tw1[asimd::cntd]));
 
             asimd::store(&dst[ld_dst * (j + jj + 0) + i + ii], x0);
             asimd::store(&dst[ld_dst * (j + jj + 1) + i + ii], x1);

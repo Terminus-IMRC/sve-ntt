@@ -156,7 +156,7 @@ using ASIMDGenericKernel = sventt::RecursiveNTT<
     modulus_type, M,
     sventt::GenericASIMDLayer<
         modmul_type, M, ASIMDInnerColumn<modmul_type, M>, 8, 2,
-        sventt::TransposeParallelASIMDInRegister<8, 16>, false, 1, mode>,
+        sventt::TransposeParallelASIMDInRegister<8, 16>, false, 1, false, mode>,
     typename ASIMDRowMap<modmul_type, M>::type, true>;
 
 template <class modmul_type, std::uint64_t M, bool store_multiplier>
@@ -295,7 +295,7 @@ using SVEGenericKernel = sventt::RecursiveNTT<
     modulus_type, M,
     sventt::GenericSVELayer<modmul_type, M, SVEInnerColumn<modmul_type, M>, 8,
                             2, sventt::TransposeParallelSVEInRegister<8, 64>,
-                            false, 1, mode>,
+                            false, 1, false, mode>,
     typename SVERowMap<modmul_type, M>::type, true>;
 
 template <class modmul_type, std::uint64_t M, bool store_multiplier>
@@ -399,9 +399,10 @@ struct AVX512RowMap<modmul_type, UINT64_C(1048576)> {
 template <class modmul_type, std::uint64_t M, sventt::TwiddleTableMode mode>
 using AVX512GenericKernel = sventt::RecursiveNTT<
     modulus_type, M,
-    sventt::GenericAVX512Layer<
-        modmul_type, M, AVX512InnerColumn<modmul_type, M>, 8, 2,
-        sventt::TransposeParallelAVX512InRegister<8, 64>, false, 1, mode>,
+    sventt::GenericAVX512Layer<modmul_type, M,
+                               AVX512InnerColumn<modmul_type, M>, 8, 2,
+                               sventt::TransposeParallelAVX512InRegister<8, 64>,
+                               false, 1, false, mode>,
     typename AVX512RowMap<modmul_type, M>::type, true>;
 
 template <class modmul_type, std::uint64_t M, bool store_multiplier>
