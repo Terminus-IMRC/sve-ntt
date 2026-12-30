@@ -125,20 +125,9 @@ public:
   static __m512i multiply(const __m512i a, const __m512i b,
                           const __m512i bp) noexcept {
     const __m512i q{avx512::madd52hi_zero(a, bp)};
-#if defined(__AVX512DQ__)
-    const __m512i ab{_mm512_mullox_epi64(a, b)};
-    const __m512i qN{_mm512_mullox_epi64(q, avx512::set1(N))};
+    const __m512i ab{avx512::low_product52(a, b)};
+    const __m512i qN{avx512::low_product52(q, avx512::set1(N))};
     return _mm512_sub_epi64(ab, qN);
-#else
-    const __m512i p0{avx512::madd52lo_zero(a, b)};
-    const __m512i p1{avx512::madd52hi_zero(a, b)};
-    const __m512i Nvec{avx512::set1(N)};
-    const __m512i q0{avx512::madd52lo_zero(q, Nvec)};
-    const __m512i q1{avx512::madd52hi_zero(q, Nvec)};
-    const __m512i lo{_mm512_sub_epi64(p0, q0)};
-    const __m512i hi{_mm512_sub_epi64(p1, q1)};
-    return _mm512_add_epi64(lo, _mm512_slli_epi64(hi, avx512::ifma_bits));
-#endif
   }
 
   static __m512i multiply_normalize(const __m512i a, const __m512i b) noexcept {

@@ -18,7 +18,8 @@ endfunction()
 
 sventt_check_source(SVENTT_AVX2_BUILD "static_assert(__AVX2__);")
 sventt_check_source(SVENTT_AVX512_BUILD "static_assert(__AVX512F__);")
-sventt_check_source(SVENTT_AVX512IFMA_BUILD "static_assert(__AVX512IFMA__);")
+sventt_check_source(SVENTT_AVX512IFMA_BUILD
+                    "static_assert(__AVX512IFMA__ && __AVX512DQ__);")
 sventt_check_source(SVENTT_ASIMD_BUILD "static_assert(__ARM_NEON);")
 sventt_check_source(SVENTT_HAS_SVE "static_assert(__ARM_FEATURE_SVE);")
 sventt_check_source(

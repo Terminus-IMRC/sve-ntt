@@ -149,7 +149,7 @@
 
 #endif
 
-#if defined(__AVX512IFMA__)
+#if defined(__AVX512IFMA__) && defined(__AVX512DQ__)
 
 #include "sventt/common/avx512-ifma.hpp"
 

@@ -36,18 +36,11 @@ inline __m512i madd52hi_zero(const __m512i a, const __m512i b) noexcept {
 }
 
 /*
- * Low 64 bits of a 64-by-64-bit product of operands below 2^52. AVX-512DQ
- * provides a single vpmullq; otherwise two IFMA operations and a shift
- * assemble the low word more compactly than the generic vpmuludq sequence.
+ * Low 64 bits of a 64-by-64-bit product of operands below 2^52. AVX-512 IFMA
+ * paths assume AVX-512DQ, which provides a single vpmullq.
  */
 inline __m512i low_product52(const __m512i a, const __m512i b) noexcept {
-#if defined(__AVX512DQ__)
   return _mm512_mullox_epi64(a, b);
-#else
-  const __m512i lo{madd52lo_zero(a, b)};
-  const __m512i hi{madd52hi_zero(a, b)};
-  return _mm512_add_epi64(lo, _mm512_slli_epi64(hi, ifma_bits));
-#endif
 }
 
 } // namespace avx512

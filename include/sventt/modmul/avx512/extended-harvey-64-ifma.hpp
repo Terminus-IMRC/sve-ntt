@@ -19,8 +19,8 @@ namespace sventt {
  * Extended Harvey arithmetic with redundant representatives in [0, 2N), using
  * 52-bit Shoup precomputation. The 52-bit IFMA operand range requires
  * 2N < 2^52, so the modulus must have bit width at most 51. The combined
- * product estimate q < 4N requires N < 2^50 to stay below 2^52 on the
- * non-AVX-512DQ path; AVX-512DQ handles the full 64-bit q directly.
+ * product estimate q < 4N fits in 64 bits and is reduced with vpmullq
+ * (AVX-512DQ is required by the IFMA path).
  */
 template <class modulus_type_> class ExtendedHarvey64AVX512IFMA {
 
@@ -87,16 +87,7 @@ public:
                                      avx512::madd52hi_zero(t2, wp2))};
     const __m512i terms{_mm512_add_epi64(avx512::low_product52(t1, w1),
                                          avx512::low_product52(t2, w2))};
-#if defined(__AVX512DQ__)
-    const __m512i qN{_mm512_mullox_epi64(q, N_vec)};
-#else
-    __m512i qN;
-    if constexpr (std::bit_width(N) <= 50) {
-      qN = avx512::low_product52(q, N_vec);
-    } else {
-      qN = avx512::mullo_epu64(q, N_vec);
-    }
-#endif
+    const __m512i qN{avx512::low_product52(q, N_vec)};
     const __m512i c{_mm512_sub_epi64(terms, qN)};
     return _mm512_min_epu64(c, _mm512_sub_epi64(c, two_N_vec));
   }
