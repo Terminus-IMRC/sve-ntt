@@ -20,9 +20,6 @@
 
 namespace {
 
-constexpr std::uint64_t mask56{(UINT64_C(1) << 56) - 1};
-constexpr std::uint64_t mask48{(UINT64_C(1) << 48) - 1};
-
 volatile std::uint64_t sink;
 
 class AlignedBuffer {
@@ -111,10 +108,18 @@ inline __m512i read8_pass(const std::uint64_t *const src,
 inline __m512i decompress56_pass(const std::byte *const src,
                                  const std::uint64_t count,
                                  __m512i acc) noexcept {
-  const std::uint64_t groups{count / 8};
-  for (std::uint64_t group{}; group < groups; ++group) {
-    const __m512i packed{_mm512_maskz_loadu_epi8(mask56, &src[group * 56])};
-    acc = _mm512_xor_si512(acc, sventt::Packing56AVX512::unpack_vector(packed));
+  constexpr std::uint64_t stride{sventt::Packing56AVX512::bytes_per_block};
+  const std::uint64_t blocks{count / sventt::Packing56AVX512::values_per_block};
+  for (std::uint64_t block{}; block < blocks; ++block) {
+    __m512i packed[7];
+    for (std::uint64_t i{}; i < 7; ++i) {
+      packed[i] = _mm512_loadu_si512(&src[block * stride + i * 64]);
+    }
+    __m512i unpacked[8];
+    sventt::Packing56AVX512::unpack_block_vectors(unpacked, packed);
+    for (std::uint64_t i{}; i < 8; ++i) {
+      acc = _mm512_xor_si512(acc, unpacked[i]);
+    }
   }
   return acc;
 }
@@ -122,11 +127,18 @@ inline __m512i decompress56_pass(const std::byte *const src,
 inline __m512i decompress48_pass(const std::byte *const src,
                                  const std::uint64_t count,
                                  __m512i acc) noexcept {
-  const std::uint64_t pairs{count / 8};
-  for (std::uint64_t pair{}; pair < pairs; ++pair) {
-    const __m512i packed{_mm512_maskz_loadu_epi8(mask48, &src[pair * 48])};
-    acc =
-        _mm512_xor_si512(acc, sventt::Packing48AVX512::unpack_vector8(packed));
+  constexpr std::uint64_t stride{sventt::Packing48AVX512::bytes_per_block};
+  const std::uint64_t blocks{count / sventt::Packing48AVX512::values_per_block};
+  for (std::uint64_t block{}; block < blocks; ++block) {
+    __m512i packed[3];
+    for (std::uint64_t i{}; i < 3; ++i) {
+      packed[i] = _mm512_loadu_si512(&src[block * stride + i * 64]);
+    }
+    __m512i unpacked[4];
+    sventt::Packing48AVX512::unpack_block_vectors(unpacked, packed);
+    for (std::uint64_t i{}; i < 4; ++i) {
+      acc = _mm512_xor_si512(acc, unpacked[i]);
+    }
   }
   return acc;
 }
@@ -152,23 +164,39 @@ inline void write8_nt_pass(std::uint64_t *const dst, const std::uint64_t count,
 
 inline void compress56_pass(std::byte *const dst, const std::uint64_t count,
                             __m512i x) noexcept {
+  constexpr std::uint64_t stride{sventt::Packing56AVX512::bytes_per_block};
   const __m512i step{_mm512_set1_epi64(1)};
-  const std::uint64_t groups{count / 8};
-  for (std::uint64_t group{}; group < groups; ++group) {
-    const __m512i packed{sventt::Packing56AVX512::pack_vector(x)};
-    _mm512_mask_storeu_epi8(&dst[group * 56], mask56, packed);
-    x = _mm512_add_epi64(x, step);
+  const std::uint64_t blocks{count / sventt::Packing56AVX512::values_per_block};
+  for (std::uint64_t block{}; block < blocks; ++block) {
+    __m512i values[8];
+    for (std::uint64_t i{}; i < 8; ++i) {
+      values[i] = x;
+      x = _mm512_add_epi64(x, step);
+    }
+    __m512i packed[7];
+    sventt::Packing56AVX512::pack_block_vectors(packed, values);
+    for (std::uint64_t i{}; i < 7; ++i) {
+      _mm512_storeu_si512(&dst[block * stride + i * 64], packed[i]);
+    }
   }
 }
 
 inline void compress48_pass(std::byte *const dst, const std::uint64_t count,
                             __m512i x) noexcept {
+  constexpr std::uint64_t stride{sventt::Packing48AVX512::bytes_per_block};
   const __m512i step{_mm512_set1_epi64(1)};
-  const std::uint64_t pairs{count / 8};
-  for (std::uint64_t pair{}; pair < pairs; ++pair) {
-    const __m512i packed{sventt::Packing48AVX512::pack_vector8(x)};
-    _mm512_mask_storeu_epi8(&dst[pair * 48], mask48, packed);
-    x = _mm512_add_epi64(x, step);
+  const std::uint64_t blocks{count / sventt::Packing48AVX512::values_per_block};
+  for (std::uint64_t block{}; block < blocks; ++block) {
+    __m512i values[4];
+    for (std::uint64_t i{}; i < 4; ++i) {
+      values[i] = x;
+      x = _mm512_add_epi64(x, step);
+    }
+    __m512i packed[3];
+    sventt::Packing48AVX512::pack_block_vectors(packed, values);
+    for (std::uint64_t i{}; i < 3; ++i) {
+      _mm512_storeu_si512(&dst[block * stride + i * 64], packed[i]);
+    }
   }
 }
 

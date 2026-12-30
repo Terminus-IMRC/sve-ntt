@@ -78,6 +78,62 @@ alignas(64) inline constexpr std::array<std::uint8_t, 64> pack48_index8{
 alignas(64) inline constexpr std::array<std::uint8_t, 64> unpack48_index8{
     make_unpack48_index8()};
 
+inline constexpr std::array<std::array<std::uint8_t, 64>, 3>
+make_pack48_block_index(void) {
+  std::array<std::array<std::uint8_t, 64>, 3> indices{};
+  for (std::uint64_t block{}; block < 3; ++block) {
+    for (std::uint64_t byte{}; byte < 64; ++byte) {
+      const std::uint64_t packed_byte{64 * block + byte};
+      const std::uint64_t group{packed_byte / 24};
+      const std::uint64_t offset{packed_byte % 24};
+      std::uint64_t source_offset{};
+      if (offset < 6) {
+        source_offset = offset;
+      } else if (offset < 8) {
+        source_offset = offset + 18;
+      } else if (offset < 14) {
+        source_offset = offset;
+      } else if (offset < 16) {
+        source_offset = offset + 12;
+      } else if (offset < 22) {
+        source_offset = offset;
+      } else {
+        source_offset = offset + 6;
+      }
+      indices[block][byte] = 32 * group + source_offset - 64 * block;
+    }
+  }
+  return indices;
+}
+
+inline constexpr std::array<std::array<std::uint8_t, 64>, 4>
+make_unpack48_block_index(void) {
+  std::array<std::array<std::uint8_t, 64>, 4> indices{};
+  for (std::uint64_t block{}; block < 4; ++block) {
+    const std::uint64_t base_byte{64 * ((48 * block) / 64)};
+    for (std::uint64_t lane{}; lane < 8; ++lane) {
+      const std::uint64_t value{8 * block + lane};
+      const std::uint64_t group{value / 4};
+      const std::uint64_t group_lane{value % 4};
+      for (std::uint64_t byte{}; byte < 6; ++byte) {
+        const std::uint64_t packed_offset{group_lane < 3
+                                              ? 8 * group_lane + byte
+                                              : 8 * (byte / 2) + 6 + byte % 2};
+        indices[block][lane * 8 + byte] =
+            24 * group + packed_offset - base_byte;
+      }
+    }
+  }
+  return indices;
+}
+
+alignas(64) inline constexpr std::array<std::array<std::uint8_t, 64>,
+                                        3> pack48_block_index{
+    make_pack48_block_index()};
+alignas(64) inline constexpr std::array<std::array<std::uint8_t, 64>,
+                                        4> unpack48_block_index{
+    make_unpack48_block_index()};
+
 } // namespace packing_detail
 } // namespace avx512
 
@@ -90,10 +146,11 @@ alignas(64) inline constexpr std::array<std::uint8_t, 64> unpack48_index8{
  *
  * Buffers are treated as byte arrays and may be unaligned. Group operations
  * read and write exactly bytes_per_group bytes per group; a pair of groups is
- * processed with 512-bit vectors when possible. The count-based operations
- * store a whole padded final group: unused input lanes are packed as zero,
- * and unpack writes only count values. Input and output buffers must not
- * overlap.
+ * processed with 512-bit vectors when possible. Eight groups (32 values, 192
+ * bytes) form a block processed with aligned-width 64-byte vector loads and
+ * stores and vpermt2b/vpermb shuffles. The count-based operations store a
+ * whole padded final group: unused input lanes are packed as zero, and unpack
+ * writes only count values. Input and output buffers must not overlap.
  */
 class Packing48AVX512 {
 
@@ -101,6 +158,12 @@ public:
   static constexpr std::uint64_t values_per_group{4};
   static constexpr std::uint64_t words_per_group{3};
   static constexpr std::uint64_t bytes_per_group{24};
+  static constexpr std::uint64_t groups_per_block{8};
+  static constexpr std::uint64_t values_per_block{groups_per_block *
+                                                  values_per_group};
+  static constexpr std::uint64_t words_per_block{24};
+  static constexpr std::uint64_t bytes_per_block{groups_per_block *
+                                                 bytes_per_group};
 
   static constexpr std::uint64_t
   num_groups(const std::uint64_t count) noexcept {
@@ -194,16 +257,90 @@ public:
     unpack_pair(dst, reinterpret_cast<const std::byte *>(src));
   }
 
+private:
+  template <std::uint64_t block>
+  static inline __m512i pack_block_output(const __m512i a,
+                                          const __m512i b) noexcept {
+    const __m512i index{_mm512_load_si512(
+        avx512::packing_detail::pack48_block_index[block].data())};
+    return _mm512_permutex2var_epi8(a, index, b);
+  }
+
+  template <std::uint64_t block>
+  static inline __m512i unpack_block_output(const __m512i a,
+                                            const __m512i b) noexcept {
+    const __m512i index{_mm512_load_si512(
+        avx512::packing_detail::unpack48_block_index[block].data())};
+    const __mmask64 keep_mask{avx512::packing_detail::unpack48_keep_mask64};
+    if constexpr (block == 0 || block == 3) {
+      return _mm512_maskz_permutexvar_epi8(keep_mask, index, a);
+    } else {
+      return _mm512_maskz_permutex2var_epi8(keep_mask, a, index, b);
+    }
+  }
+
+public:
+  static inline void pack_block_vectors(__m512i (&dst)[3],
+                                        const __m512i (&src)[4]) noexcept {
+    dst[0] = pack_block_output<0>(src[0], src[1]);
+    dst[1] = pack_block_output<1>(src[1], src[2]);
+    dst[2] = pack_block_output<2>(src[2], src[3]);
+  }
+
+  static inline void unpack_block_vectors(__m512i (&dst)[4],
+                                          const __m512i (&src)[3]) noexcept {
+    dst[0] = unpack_block_output<0>(src[0], src[0]);
+    dst[1] = unpack_block_output<1>(src[0], src[1]);
+    dst[2] = unpack_block_output<2>(src[1], src[2]);
+    dst[3] = unpack_block_output<3>(src[2], src[2]);
+  }
+
+  static inline void pack_block(std::byte *const dst,
+                                const std::uint64_t *const src) noexcept {
+    const __m512i x0{_mm512_loadu_si512(&src[0])};
+    const __m512i x1{_mm512_loadu_si512(&src[8])};
+    const __m512i x2{_mm512_loadu_si512(&src[16])};
+    const __m512i x3{_mm512_loadu_si512(&src[24])};
+
+    _mm512_storeu_si512(&dst[0], pack_block_output<0>(x0, x1));
+    _mm512_storeu_si512(&dst[64], pack_block_output<1>(x1, x2));
+    _mm512_storeu_si512(&dst[128], pack_block_output<2>(x2, x3));
+  }
+
+  static inline void pack_block(std::uint64_t *const dst,
+                                const std::uint64_t *const src) noexcept {
+    pack_block(reinterpret_cast<std::byte *>(dst), src);
+  }
+
+  static inline void unpack_block(std::uint64_t *const dst,
+                                  const std::byte *const src) noexcept {
+    const __m512i p0{_mm512_loadu_si512(&src[0])};
+    const __m512i p1{_mm512_loadu_si512(&src[64])};
+    const __m512i p2{_mm512_loadu_si512(&src[128])};
+
+    _mm512_storeu_si512(&dst[0], unpack_block_output<0>(p0, p0));
+    _mm512_storeu_si512(&dst[8], unpack_block_output<1>(p0, p1));
+    _mm512_storeu_si512(&dst[16], unpack_block_output<2>(p1, p2));
+    _mm512_storeu_si512(&dst[24], unpack_block_output<3>(p2, p2));
+  }
+
+  static inline void unpack_block(std::uint64_t *const dst,
+                                  const std::uint64_t *const src) noexcept {
+    unpack_block(dst, reinterpret_cast<const std::byte *>(src));
+  }
+
   static inline void pack_groups(std::byte *const dst,
                                  const std::uint64_t *const src,
                                  const std::uint64_t num_groups) noexcept {
-    const std::uint64_t pairs{num_groups / 2};
-    for (std::uint64_t pair{}; pair < pairs; ++pair) {
-      const std::uint64_t group{pair * 2};
+    const std::uint64_t blocks{num_groups / groups_per_block};
+    for (std::uint64_t block{}; block < blocks; ++block) {
+      pack_block(&dst[block * bytes_per_block], &src[block * values_per_block]);
+    }
+    std::uint64_t group{blocks * groups_per_block};
+    for (; group + 2 <= num_groups; group += 2) {
       pack_pair(&dst[group * bytes_per_group], &src[group * values_per_group]);
     }
-    if (num_groups % 2 != 0) {
-      const std::uint64_t group{num_groups - 1};
+    if (group < num_groups) {
       pack_group(&dst[group * bytes_per_group], &src[group * values_per_group]);
     }
   }
@@ -217,14 +354,17 @@ public:
   static inline void unpack_groups(std::uint64_t *const dst,
                                    const std::byte *const src,
                                    const std::uint64_t num_groups) noexcept {
-    const std::uint64_t pairs{num_groups / 2};
-    for (std::uint64_t pair{}; pair < pairs; ++pair) {
-      const std::uint64_t group{pair * 2};
+    const std::uint64_t blocks{num_groups / groups_per_block};
+    for (std::uint64_t block{}; block < blocks; ++block) {
+      unpack_block(&dst[block * values_per_block],
+                   &src[block * bytes_per_block]);
+    }
+    std::uint64_t group{blocks * groups_per_block};
+    for (; group + 2 <= num_groups; group += 2) {
       unpack_pair(&dst[group * values_per_group],
                   &src[group * bytes_per_group]);
     }
-    if (num_groups % 2 != 0) {
-      const std::uint64_t group{num_groups - 1};
+    if (group < num_groups) {
       unpack_group(&dst[group * values_per_group],
                    &src[group * bytes_per_group]);
     }

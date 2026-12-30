@@ -71,6 +71,12 @@ std::uint64_t read64le(const std::byte *const src) {
   return value;
 }
 
+std::array<std::uint64_t, 8> extract_lanes(const __m512i x) {
+  std::array<std::uint64_t, 8> lanes;
+  sventt::avx512::store(lanes.data(), x);
+  return lanes;
+}
+
 std::vector<std::uint64_t> make_values(const std::uint64_t count,
                                        const std::uint64_t limit,
                                        const std::uint64_t seed) {
@@ -98,6 +104,9 @@ TEST(Packing56AVX512, Metrics) {
   EXPECT_EQ(sventt::Packing56AVX512::values_per_group, 8);
   EXPECT_EQ(sventt::Packing56AVX512::words_per_group, 7);
   EXPECT_EQ(sventt::Packing56AVX512::bytes_per_group, 56);
+  EXPECT_EQ(sventt::Packing56AVX512::values_per_block, 64);
+  EXPECT_EQ(sventt::Packing56AVX512::words_per_block, 56);
+  EXPECT_EQ(sventt::Packing56AVX512::bytes_per_block, 448);
   EXPECT_EQ(sventt::Packing56AVX512::packed_words(0), 0);
   EXPECT_EQ(sventt::Packing56AVX512::packed_words(1), 7);
   EXPECT_EQ(sventt::Packing56AVX512::packed_words(8), 7);
@@ -162,11 +171,15 @@ TEST(Packing56AVX512, UnalignedBuffers) {
       ASSERT_EQ(output[lane], input[lane] & mask56);
     }
 
-    std::vector<std::uint64_t> values{make_values(13, mask56, 102 + offset)};
-    const std::uint64_t bytes{sventt::Packing56AVX512::packed_bytes(13)};
+    constexpr std::uint64_t stream_count{67};
+    std::vector<std::uint64_t> values{
+        make_values(stream_count, mask56, 102 + offset)};
+    const std::uint64_t bytes{
+        sventt::Packing56AVX512::packed_bytes(stream_count)};
     const std::vector<std::byte> expected_stream{reference_pack56(values)};
     std::vector<std::byte> stream_packed(offset + bytes + 16, canary);
-    sventt::Packing56AVX512::pack(&stream_packed[offset], values.data(), 13);
+    sventt::Packing56AVX512::pack(&stream_packed[offset], values.data(),
+                                  stream_count);
     for (std::uint64_t i{}; i < bytes; ++i) {
       ASSERT_EQ(stream_packed[offset + i], expected_stream[i]);
     }
@@ -218,6 +231,45 @@ TEST(Packing56AVX512, ArbitraryCountsRoundTrip) {
     }
     for (std::uint64_t i{count}; i < output.size(); ++i) {
       ASSERT_EQ(output[i], canary_value) << "count " << count;
+    }
+  }
+}
+
+TEST(Packing56AVX512, BlockVectors) {
+  constexpr std::uint64_t values_count{
+      sventt::Packing56AVX512::values_per_block};
+  const std::vector<std::uint64_t> input{
+      make_values(values_count, mask56, 350)};
+  const std::vector<std::byte> expected{reference_pack56(input)};
+  ASSERT_EQ(expected.size(), sventt::Packing56AVX512::bytes_per_block);
+
+  __m512i src[8];
+  for (std::uint64_t i{}; i < 8; ++i) {
+    src[i] = sventt::avx512::load(&input[i * 8]);
+  }
+  __m512i packed[7];
+  sventt::Packing56AVX512::pack_block_vectors(packed, src);
+
+  alignas(64) std::array<std::byte, 448> packed_bytes;
+  for (std::uint64_t i{}; i < 7; ++i) {
+    sventt::avx512::store(
+        reinterpret_cast<std::uint64_t *>(&packed_bytes[i * 64]), packed[i]);
+  }
+  for (std::uint64_t i{}; i < packed_bytes.size(); ++i) {
+    ASSERT_EQ(packed_bytes[i], expected[i]) << "packed byte " << i;
+  }
+
+  __m512i loaded[7];
+  for (std::uint64_t i{}; i < 7; ++i) {
+    loaded[i] = sventt::avx512::load(
+        reinterpret_cast<const std::uint64_t *>(&packed_bytes[i * 64]));
+  }
+  __m512i output[8];
+  sventt::Packing56AVX512::unpack_block_vectors(output, loaded);
+  for (std::uint64_t i{}; i < 8; ++i) {
+    const auto lanes{extract_lanes(output[i])};
+    for (std::uint64_t lane{}; lane < 8; ++lane) {
+      ASSERT_EQ(lanes[lane], input[i * 8 + lane] & mask56);
     }
   }
 }
@@ -278,6 +330,9 @@ TEST(Packing48AVX512, Metrics) {
   EXPECT_EQ(sventt::Packing48AVX512::values_per_group, 4);
   EXPECT_EQ(sventt::Packing48AVX512::words_per_group, 3);
   EXPECT_EQ(sventt::Packing48AVX512::bytes_per_group, 24);
+  EXPECT_EQ(sventt::Packing48AVX512::values_per_block, 32);
+  EXPECT_EQ(sventt::Packing48AVX512::words_per_block, 24);
+  EXPECT_EQ(sventt::Packing48AVX512::bytes_per_block, 192);
   EXPECT_EQ(sventt::Packing48AVX512::packed_words(0), 0);
   EXPECT_EQ(sventt::Packing48AVX512::packed_words(1), 3);
   EXPECT_EQ(sventt::Packing48AVX512::packed_words(4), 3);
@@ -353,11 +408,15 @@ TEST(Packing48AVX512, UnalignedBuffers) {
       ASSERT_EQ(output[lane], input[lane] & mask48);
     }
 
-    const std::vector<std::uint64_t> values{make_values(13, mask48, 502)};
-    const std::uint64_t bytes{sventt::Packing48AVX512::packed_bytes(13)};
+    constexpr std::uint64_t stream_count{37};
+    const std::vector<std::uint64_t> values{
+        make_values(stream_count, mask48, 502)};
+    const std::uint64_t bytes{
+        sventt::Packing48AVX512::packed_bytes(stream_count)};
     const std::vector<std::byte> expected_stream{reference_pack48(values)};
     std::vector<std::byte> stream_packed(offset + bytes + 16, canary);
-    sventt::Packing48AVX512::pack(&stream_packed[offset], values.data(), 13);
+    sventt::Packing48AVX512::pack(&stream_packed[offset], values.data(),
+                                  stream_count);
     for (std::uint64_t i{}; i < bytes; ++i) {
       ASSERT_EQ(stream_packed[offset + i], expected_stream[i]);
     }
@@ -409,6 +468,45 @@ TEST(Packing48AVX512, ArbitraryCountsRoundTrip) {
     }
     for (std::uint64_t i{count}; i < output.size(); ++i) {
       ASSERT_EQ(output[i], canary_value) << "count " << count;
+    }
+  }
+}
+
+TEST(Packing48AVX512, BlockVectors) {
+  constexpr std::uint64_t values_count{
+      sventt::Packing48AVX512::values_per_block};
+  const std::vector<std::uint64_t> input{
+      make_values(values_count, mask48, 750)};
+  const std::vector<std::byte> expected{reference_pack48(input)};
+  ASSERT_EQ(expected.size(), sventt::Packing48AVX512::bytes_per_block);
+
+  __m512i src[4];
+  for (std::uint64_t i{}; i < 4; ++i) {
+    src[i] = sventt::avx512::load(&input[i * 8]);
+  }
+  __m512i packed[3];
+  sventt::Packing48AVX512::pack_block_vectors(packed, src);
+
+  alignas(64) std::array<std::byte, 192> packed_bytes;
+  for (std::uint64_t i{}; i < 3; ++i) {
+    sventt::avx512::store(
+        reinterpret_cast<std::uint64_t *>(&packed_bytes[i * 64]), packed[i]);
+  }
+  for (std::uint64_t i{}; i < packed_bytes.size(); ++i) {
+    ASSERT_EQ(packed_bytes[i], expected[i]) << "packed byte " << i;
+  }
+
+  __m512i loaded[3];
+  for (std::uint64_t i{}; i < 3; ++i) {
+    loaded[i] = sventt::avx512::load(
+        reinterpret_cast<const std::uint64_t *>(&packed_bytes[i * 64]));
+  }
+  __m512i output[4];
+  sventt::Packing48AVX512::unpack_block_vectors(output, loaded);
+  for (std::uint64_t i{}; i < 4; ++i) {
+    const auto lanes{extract_lanes(output[i])};
+    for (std::uint64_t lane{}; lane < 8; ++lane) {
+      ASSERT_EQ(lanes[lane], input[i * 8 + lane] & mask48);
     }
   }
 }
