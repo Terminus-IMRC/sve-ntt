@@ -244,16 +244,6 @@ inline void compress48_nt_pass(std::byte *const dst, const std::uint64_t count,
   _mm_sfence();
 }
 
-void consume_vector(const __m512i x) {
-  alignas(64) std::uint64_t lanes[8];
-  _mm512_store_si512(lanes, x);
-  std::uint64_t value{};
-  for (const std::uint64_t lane : lanes) {
-    value ^= lane;
-  }
-  sink = value;
-}
-
 void report(const std::uint64_t log2, const std::uint64_t count,
             const char *const variant, const std::uint64_t bytes_per_value,
             const measurement &result) {
@@ -274,37 +264,34 @@ void run_size(const std::uint64_t log2, const std::uint64_t count,
   std::memset(buffer.data(), 0x5a, buffer.size());
 
   {
-    __m512i acc{_mm512_setzero_si512()};
     const auto pass{[&] {
-      acc = read8_pass(reinterpret_cast<const std::uint64_t *>(buffer.data()),
-                       count, acc);
-      asm volatile("" ::: "memory");
+      const __m512i acc{
+          read8_pass(reinterpret_cast<const std::uint64_t *>(buffer.data()),
+                     count, _mm512_setzero_si512())};
+      asm volatile("" : : "v"(acc) : "memory");
     }};
     const measurement result{
         measure(pass, count, 8, target_bytes, repetitions)};
-    consume_vector(acc);
     report(log2, count, "read8", 8, result);
   }
   {
-    __m512i acc{_mm512_setzero_si512()};
     const auto pass{[&] {
-      acc = decompress56_pass(buffer.data(), count, acc);
-      asm volatile("" ::: "memory");
+      const __m512i acc{
+          decompress56_pass(buffer.data(), count, _mm512_setzero_si512())};
+      asm volatile("" : : "v"(acc) : "memory");
     }};
     const measurement result{
         measure(pass, count, 7, target_bytes, repetitions)};
-    consume_vector(acc);
     report(log2, count, "decompress56", 7, result);
   }
   {
-    __m512i acc{_mm512_setzero_si512()};
     const auto pass{[&] {
-      acc = decompress48_pass(buffer.data(), count, acc);
-      asm volatile("" ::: "memory");
+      const __m512i acc{
+          decompress48_pass(buffer.data(), count, _mm512_setzero_si512())};
+      asm volatile("" : : "v"(acc) : "memory");
     }};
     const measurement result{
         measure(pass, count, 6, target_bytes, repetitions)};
-    consume_vector(acc);
     report(log2, count, "decompress48", 6, result);
   }
 
