@@ -210,17 +210,14 @@ if(SVENTT_AVX512PACKING_BUILD)
 
   if(SVENTT_AVX512IFMA_BUILD)
     add_executable(test-packing-ntt-avx512 test-packing-ntt-avx512.cpp)
-    target_compile_options(test-packing-ntt-avx512
-                           PRIVATE ${SVENTT_CXX_FLAGS})
+    target_compile_options(test-packing-ntt-avx512 PRIVATE ${SVENTT_CXX_FLAGS})
     target_link_libraries(test-packing-ntt-avx512 ${SVENTT_LINK_LIBRARIES}
                           GTest::gtest_main)
     add_test(NAME test-packing-ntt-avx512 COMMAND test-packing-ntt-avx512)
 
     add_executable(bench-packing-ntt-avx512 bench-packing-ntt-avx512.cpp)
-    target_compile_options(bench-packing-ntt-avx512
-                           PRIVATE ${SVENTT_CXX_FLAGS})
-    target_link_libraries(bench-packing-ntt-avx512
-                          ${SVENTT_LINK_LIBRARIES})
+    target_compile_options(bench-packing-ntt-avx512 PRIVATE ${SVENTT_CXX_FLAGS})
+    target_link_libraries(bench-packing-ntt-avx512 ${SVENTT_LINK_LIBRARIES})
   endif()
 endif()
 
