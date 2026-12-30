@@ -162,6 +162,36 @@ do not use exclusive `#elif` selection for
   arithmetic. Include tests for both 62-bit test moduli and any extended
   modulus range claimed by a backend.
 
+## Reports and pull requests
+
+Pull-request descriptions and agent reports should be self-contained and
+detailed enough to reproduce the work. Include:
+
+- A summary of the motivation, design, and API/template choices, including
+  assumptions made without user clarification.
+- The files or components changed and the scope of behavioral changes (what is
+  opt-in, what defaults changed, and what stayed unchanged).
+- Correctness evidence: exact build/configure commands, compiler/container and
+  host details, exact test commands, test counts and pass/fail results, and
+  coverage of boundary moduli and edge cases. State explicitly what could not
+  be run.
+- Performance evidence: measured baseline-versus-change tables with concrete
+  numbers and units, transform sizes, moduli, configurations, compiler flags,
+  CPU/microarchitecture and vector length, thread count and affinity,
+  repetitions, aggregation statistic (for example median), and whether setup
+  or preparation time is included. Distinguish measured hardware results from
+  emulator-only functional checks; never report SDE or QEMU timings as
+  performance results. Call out noise, hypervisor steal, and regressions.
+- Negative, neutral, or mixed results and limitations honestly, including why
+  an opt-in path is not enabled by default.
+- For cross-ISA work, per-backend and per-machine results, which
+  emulator/hardware was used for each, and any remaining gaps.
+- For stacked or conflict-resolved work, what was combined and what was
+  validated after integration rather than only on the standalone branch.
+- Do not include cloud instance IDs or other environment-specific identifiers
+  in tracked files, commits, or pull-request text; refer to hardware by CPU or
+  platform name.
+
 ## Code and commit conventions
 
 - C++20, LLVM-based `.clang-format`.
