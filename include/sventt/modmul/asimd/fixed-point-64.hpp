@@ -67,6 +67,24 @@ public:
     return bp;
   }
 
+  static std::uint64_t reconstruct(const std::uint64_t bp) noexcept {
+    const unsigned __int128 product{static_cast<unsigned __int128>(bp) * N};
+    return static_cast<std::uint64_t>(product >> 64) +
+           (static_cast<std::uint64_t>(product) != 0);
+  }
+
+  /*
+   * Recover b from the corrected precomputation computed by precompute<true>.
+   * Since N is odd, bp * N is nonzero modulo 2^64 exactly when bp is nonzero.
+   */
+  static uint64x2_t reconstruct(const uint64x2_t bp) noexcept {
+    const uint64x2_t zero{asimd::set1(0)};
+    const uint64x2_t one{asimd::set1(1)};
+    const uint64x2_t hi{asimd::mulhi_epu64(bp, asimd::set1(N))};
+    const uint64x2_t nonzero{vbslq_u64(vceqq_u64(bp, zero), zero, one)};
+    return vaddq_u64(hi, nonzero);
+  }
+
   static uint64x2_t add(const uint64x2_t a, const uint64x2_t b) noexcept {
     return asimd::modular::add<N>(a, b);
   }

@@ -70,10 +70,18 @@ void verify_modmul(const std::uint64_t N, const std::uint64_t seed) {
       EXPECT_EQ(modmul_type::from_montgomery(a_rep), a);
       EXPECT_EQ(lanes(modmul_type::from_montgomery(va)), broadcast(a));
     }
+    const std::uint64_t wp{modmul_type::precompute(w_rep)};
     const uint64x2_t vwp{modmul_type::precompute(vw)};
     const uint64x2_t vw1p{modmul_type::precompute(vw1)};
-    EXPECT_EQ(lanes(vwp), broadcast(modmul_type::precompute(w_rep)));
+    EXPECT_EQ(lanes(vwp), broadcast(wp));
     EXPECT_EQ(lanes(vw1p), broadcast(modmul_type::precompute(w1_rep)));
+    EXPECT_EQ(modmul_type::reconstruct(wp), w_rep);
+    EXPECT_EQ(lanes(modmul_type::reconstruct(vwp)), broadcast(w_rep));
+    EXPECT_EQ(modmul_type::reconstruct(modmul_type::precompute(UINT64_C(0))),
+              UINT64_C(0));
+    EXPECT_EQ(lanes(modmul_type::reconstruct(
+                  modmul_type::precompute(sventt::asimd::set1(UINT64_C(0))))),
+              broadcast(UINT64_C(0)));
 
     const std::uint64_t expected_rep{
         is_montgomery ? modmul_type::to_montgomery(mul_mod(a, b, N))

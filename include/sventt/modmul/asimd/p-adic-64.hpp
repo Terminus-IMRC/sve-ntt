@@ -69,11 +69,21 @@ public:
     return b * N_inv;
   }
 
+  static std::uint64_t reconstruct(const std::uint64_t bp) noexcept {
+    constexpr std::uint64_t N{modulus_type::get_modulus()};
+    return bp * N;
+  }
+
   template <bool do_correction = true>
   static uint64x2_t precompute(const uint64x2_t b) noexcept {
     (void)do_correction;
     constexpr std::uint64_t N_inv{modulus_type::get_montgomery_inverse()};
     return asimd::modular::mullo_epu64_const<N_inv>(b);
+  }
+
+  static uint64x2_t reconstruct(const uint64x2_t bp) noexcept {
+    constexpr std::uint64_t N{modulus_type::get_modulus()};
+    return asimd::modular::mullo_epu64_const<N>(bp);
   }
 
   static uint64x2_t multiply(const uint64x2_t a, const uint64x2_t b) noexcept {

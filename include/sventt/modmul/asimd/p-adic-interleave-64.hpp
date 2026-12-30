@@ -47,11 +47,17 @@ public:
 
   static std::uint64_t precompute(const std::uint64_t b) noexcept { return b; }
 
+  static std::uint64_t reconstruct(const std::uint64_t bp) noexcept {
+    return bp;
+  }
+
   template <bool do_correction = true>
   static uint64x2_t precompute(const uint64x2_t b) noexcept {
     (void)do_correction;
     return b;
   }
+
+  static uint64x2_t reconstruct(const uint64x2_t bp) noexcept { return bp; }
 
   static uint64x2_t add(const uint64x2_t a, const uint64x2_t b) noexcept {
     return asimd::modular::add<N>(a, b);
