@@ -184,6 +184,14 @@ if(SVENTT_AVX512_BUILD)
                         benchmark::benchmark)
 endif()
 
+if(SVENTT_AVX512IFMA_BUILD)
+  add_executable(test-modmul-avx512-ifma test-modmul-avx512-ifma.cpp)
+  target_compile_options(test-modmul-avx512-ifma PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(test-modmul-avx512-ifma ${SVENTT_LINK_LIBRARIES}
+                        GTest::gtest_main)
+  add_test(NAME test-modmul-avx512-ifma COMMAND test-modmul-avx512-ifma)
+endif()
+
 set(ntt_test_list
     iterative-scalar-radix2-two5
     iterative-scalar-radix2-two10
@@ -281,6 +289,31 @@ if(SVENTT_AVX512_BUILD)
     recursive-avx512-blocked-two13
     recursive-avx512-fused-fourstep-two13
     recursive-avx512-fused-blocked-two13)
+endif()
+if(SVENTT_AVX512IFMA_BUILD)
+  list(
+    APPEND
+    ntt_test_list
+    iterative-avx512-radix4-p48-two12
+    iterative-avx512-radix4-p49-two12
+    iterative-avx512-radix4-p50-two12
+    iterative-avx512-radix4-p51-two12
+    iterative-avx512-radix4-p52-two12
+    iterative-avx512-ifma-radix4-p48-two12
+    iterative-avx512-ifma-radix4-p49-two12
+    iterative-avx512-ifma-radix4-p50-two12
+    iterative-avx512-ifma-radix4-p51-two12
+    iterative-avx512-ifma-radix4-p52-two12
+    iterative-avx512-lazy-radix4-p48-two12
+    iterative-avx512-lazy-radix4-p49-two12
+    iterative-avx512-lazy-radix4-p50-two12
+    iterative-avx512-lazy-radix4-p51-two12
+    iterative-avx512-lazy-radix4-p52-two12
+    iterative-avx512-ifma-lazy-radix4-p48-two12
+    iterative-avx512-ifma-lazy-radix4-p49-two12
+    iterative-avx512-ifma-lazy-radix4-p50-two12
+    iterative-avx512-ifma-lazy-radix4-p51-two12
+    iterative-avx512-ifma-lazy-radix4-p52-two12)
 endif()
 foreach(ntt_test IN LISTS ntt_test_list)
   add_executable(test-ntt-${ntt_test} bench-ntt.cpp)
