@@ -65,6 +65,10 @@ void verify_modmul(const std::uint64_t N, const std::uint64_t seed) {
       EXPECT_EQ(modmul_type::from_montgomery(a_rep), a);
       EXPECT_EQ(lane0(modmul_type::from_montgomery(va)), a);
     }
+    const __m512i va_normal{sventt::avx512::set1(a)};
+    const __m512i va_montgomery{modmul_type::to_montgomery(va_normal)};
+    EXPECT_EQ(lane0(va_montgomery), a_rep);
+    EXPECT_EQ(lane0(modmul_type::from_montgomery(va_montgomery)) % N, a);
     const __m512i vwp{modmul_type::precompute(vw)};
     const __m512i vw1p{modmul_type::precompute(vw1)};
     EXPECT_EQ(lane0(vwp), modmul_type::precompute(w_rep));
