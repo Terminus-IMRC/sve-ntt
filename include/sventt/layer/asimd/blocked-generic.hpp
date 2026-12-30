@@ -18,6 +18,7 @@
 
 #include "sventt/common/asimd.hpp"
 #include "sventt/layer/asimd/generic.hpp"
+#include "sventt/twiddle.hpp"
 #include "sventt/vector.hpp"
 
 namespace sventt {
@@ -25,7 +26,8 @@ namespace sventt {
 template <class modmul_type_, std::uint64_t m, class inner_kernel_type_,
           std::uint64_t block_padding_elements,
           std::uint64_t twiddle_unroll_count, std::uint64_t block_rows,
-          class transposition_type, std::uint64_t inverse_factor = 1>
+          class transposition_type, std::uint64_t inverse_factor = 1,
+          TwiddleTableMode twiddle_mode = TwiddleTableMode::full>
 class BlockedGenericASIMDLayer {
   static constexpr std::uint64_t cntd{asimd::cntd};
 
@@ -38,7 +40,7 @@ private:
   using generic_layer_type =
       GenericASIMDLayer<modmul_type, m, inner_kernel_type,
                         block_padding_elements, twiddle_unroll_count, void,
-                        false, inverse_factor>;
+                        false, inverse_factor, twiddle_mode>;
 
 public:
   static constexpr std::uint64_t get_m(void) { return m; }
@@ -271,7 +273,7 @@ public:
                                               buffer_type &buffer_arg) {
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
 
-    aux_arg += 16 * m;
+    aux_arg += 8 * generic_layer_type::get_twiddle_words();
     const std::byte *aux;
     {
       const std::uint64_t aux_size{

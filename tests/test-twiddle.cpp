@@ -19,6 +19,7 @@ constexpr std::uint64_t N{modulus_type::get_modulus()};
 using scalar_padic_type = sventt::PAdic64Scalar<modulus_type>;
 using scalar_fixed_type = sventt::FixedPoint64Scalar<modulus_type>;
 
+#ifdef __AVX2__
 template <class modmul_type, std::uint64_t M>
 using InnerColumn128 = sventt::IterativeNTT<
     modulus_type, UINT64_C(128),
@@ -37,6 +38,8 @@ using Row64AVX2 = sventt::IterativeNTT<
     modulus_type, UINT64_C(64),
     sventt::RadixEightAVX2Layer<modmul_type, UINT64_C(64), UINT64_C(64)>,
     sventt::RadixEightAVX2Layer<modmul_type, UINT64_C(64), UINT64_C(8)>>;
+
+#endif
 
 template <std::uint64_t M>
 using ScalarInnerColumn128 =
