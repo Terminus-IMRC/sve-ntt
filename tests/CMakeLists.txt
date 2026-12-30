@@ -63,6 +63,12 @@ target_link_libraries(test-extended-harvey Boost::boost GTest::gtest_main)
 gtest_discover_tests(test-extended-harvey)
 
 if(SVENTT_SVE_BUILD)
+  add_executable(test-modmul-sve test-modmul-sve.cpp)
+  target_compile_options(test-modmul-sve PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(test-modmul-sve ${SVENTT_LINK_LIBRARIES}
+                        GTest::gtest_main)
+  add_test(NAME test-modmul-sve COMMAND test-modmul-sve)
+
   add_executable(bench-stream-cmg bench-stream-cmg.cpp)
   target_compile_options(bench-stream-cmg PRIVATE -fopenmp)
   target_link_libraries(bench-stream-cmg benchmark::benchmark_main -fopenmp)
