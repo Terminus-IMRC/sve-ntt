@@ -236,6 +236,8 @@ public:
   static constexpr std::uint64_t words_per_block{24};
   static constexpr std::uint64_t bytes_per_block{groups_per_block *
                                                  bytes_per_group};
+  static constexpr std::uint64_t vector_values{2 * values_per_group};
+  static constexpr std::uint64_t vector_packed_bytes{2 * bytes_per_group};
 
   static constexpr std::uint64_t
   num_groups(const std::uint64_t count) noexcept {
@@ -325,6 +327,15 @@ public:
     const __m512i high{_mm512_or_si512(_mm512_or_si512(t0, t1), t2)};
     return _mm512_mask_blend_epi64(0x88, low, high);
 #endif
+  }
+
+  static inline __m512i load_vector(const std::byte *const src) noexcept {
+    return unpack_vector8(_mm512_maskz_loadu_epi64(0x3f, src));
+  }
+
+  static inline void store_vector(std::byte *const dst,
+                                  const __m512i x) noexcept {
+    _mm512_mask_storeu_epi64(dst, 0x3f, pack_vector8(x));
   }
 
   static inline void pack_group(std::byte *const dst,
