@@ -46,12 +46,15 @@
 #include "sventt/transposition/sve/in-register-row-first.hpp"
 #include "sventt/transposition/sve/in-register.hpp"
 
+#include "sventt/modmul/sve/extended-harvey-64.hpp"
 #include "sventt/modmul/sve/fixed-point-64.hpp"
 #include "sventt/modmul/sve/p-adic-64.hpp"
 
 #include "sventt/layer/sve/blocked-generic.hpp"
 #include "sventt/layer/sve/generic.hpp"
+#include "sventt/layer/sve/radix-eight-extended-harvey.hpp"
 #include "sventt/layer/sve/radix-eight.hpp"
+#include "sventt/layer/sve/radix-four-extended-harvey.hpp"
 #include "sventt/layer/sve/radix-four.hpp"
 #include "sventt/layer/sve/radix-two.hpp"
 
@@ -64,13 +67,16 @@
 #include "sventt/transposition/asimd/common.hpp"
 #include "sventt/transposition/asimd/in-register.hpp"
 
+#include "sventt/modmul/asimd/extended-harvey-64.hpp"
 #include "sventt/modmul/asimd/fixed-point-64.hpp"
 #include "sventt/modmul/asimd/p-adic-64.hpp"
 #include "sventt/modmul/asimd/p-adic-interleave-64.hpp"
 
 #include "sventt/layer/asimd/blocked-generic.hpp"
 #include "sventt/layer/asimd/generic.hpp"
+#include "sventt/layer/asimd/radix-eight-extended-harvey.hpp"
 #include "sventt/layer/asimd/radix-eight.hpp"
+#include "sventt/layer/asimd/radix-four-extended-harvey.hpp"
 #include "sventt/layer/asimd/radix-four.hpp"
 #include "sventt/layer/asimd/radix-two.hpp"
 
@@ -111,13 +117,16 @@
 #include "sventt/transposition/avx512/common.hpp"
 #include "sventt/transposition/avx512/in-register.hpp"
 
+#include "sventt/modmul/avx512/extended-harvey-64.hpp"
 #include "sventt/modmul/avx512/fixed-point-64.hpp"
 #include "sventt/modmul/avx512/p-adic-64.hpp"
 #include "sventt/modmul/avx512/p-adic-interleave-64.hpp"
 
 #include "sventt/layer/avx512/blocked-generic.hpp"
 #include "sventt/layer/avx512/generic.hpp"
+#include "sventt/layer/avx512/radix-eight-extended-harvey.hpp"
 #include "sventt/layer/avx512/radix-eight.hpp"
+#include "sventt/layer/avx512/radix-four-extended-harvey.hpp"
 #include "sventt/layer/avx512/radix-four.hpp"
 #include "sventt/layer/avx512/radix-two.hpp"
 
