@@ -20,6 +20,19 @@ template <class modmul_type_, std::uint64_t m, std::uint64_t n,
           std::uint64_t inverse_factor = 1, bool store_precomputation = true>
 class RadixFourSVELayer {
 
+  /*
+   * Structured loads and stores need fewer shuffle stages when the vector has
+   * two 64-bit lanes; wider fixed-length vectors measured faster with the
+   * extra shuffle stages.
+   */
+  static constexpr std::uint64_t get_deinterleave_stages(void) noexcept {
+    return cntd == 2 ? 0 : 1;
+  }
+
+  static constexpr std::uint64_t get_interleave_stages(void) noexcept {
+    return cntd == 2 ? 0 : 2;
+  }
+
 public:
   using modmul_type = modmul_type_;
   using modulus_type = modmul_type::modulus_type;
@@ -166,7 +179,8 @@ public:
 
       for (std::uint64_t j{}; j < m; j += cntd * 4) {
         svuint64_t x0, x1, x2, x3;
-        load_and_deinterleave<1>(x0, x1, x2, x3, &src[j]);
+        load_and_deinterleave<get_deinterleave_stages()>(x0, x1, x2, x3,
+                                                         &src[j]);
 
         modmul_type::butterfly_forward(x0, x2);
         modmul_type::butterfly_forward(x1, x3, omega41, omega41_precomp);
@@ -174,7 +188,7 @@ public:
         modmul_type::butterfly_forward(x0, x1);
         modmul_type::butterfly_forward(x2, x3);
 
-        interleave_and_store<2>(&dst[j], x0, x1, x2, x3);
+        interleave_and_store<get_interleave_stages()>(&dst[j], x0, x1, x2, x3);
       }
     } else if constexpr (n == 16) {
       svuint64_t omega_i, omega_i_precomp, omega_i_n4, omega_i_n4_precomp,
@@ -398,7 +412,8 @@ public:
 
         for (std::uint64_t j{}; j < m; j += cntd * 4) {
           svuint64_t x0, x1, x2, x3;
-          load_and_deinterleave<1>(x0, x1, x2, x3, &src[j]);
+          load_and_deinterleave<get_deinterleave_stages()>(x0, x1, x2, x3,
+                                                           &src[j]);
 
           modmul_type::butterfly_forward(x0, x1);
           modmul_type::butterfly_forward(x2, x3, omega41, omega41_precomp);
@@ -406,7 +421,8 @@ public:
           modmul_type::butterfly_forward(x0, x2);
           modmul_type::butterfly_forward(x1, x3);
 
-          interleave_and_store<2>(&dst[j], x0, x1, x2, x3);
+          interleave_and_store<get_interleave_stages()>(&dst[j], x0, x1, x2,
+                                                        x3);
         }
       } else {
         svuint64_t m_inv, m_inv_precomp, omega41_m_inv, omega41_m_inv_precomp;
@@ -415,7 +431,8 @@ public:
 
         for (std::uint64_t j{}; j < m; j += cntd * 4) {
           svuint64_t x0, x1, x2, x3;
-          load_and_deinterleave<1>(x0, x1, x2, x3, &src[j]);
+          load_and_deinterleave<get_deinterleave_stages()>(x0, x1, x2, x3,
+                                                           &src[j]);
 
           modmul_type::butterfly_forward(x0, x1, m_inv, m_inv_precomp);
           modmul_type::butterfly_forward(x2, x3, omega41_m_inv,
@@ -425,7 +442,8 @@ public:
                                          m_inv_precomp);
           modmul_type::butterfly_forward(x1, x3);
 
-          interleave_and_store<2>(&dst[j], x0, x1, x2, x3);
+          interleave_and_store<get_interleave_stages()>(&dst[j], x0, x1, x2,
+                                                        x3);
         }
       }
     } else if constexpr (n == 16) {

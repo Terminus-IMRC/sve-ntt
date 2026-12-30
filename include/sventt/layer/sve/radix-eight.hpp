@@ -20,6 +20,19 @@ template <class modmul_type_, std::uint64_t m, std::uint64_t n,
           std::uint64_t inverse_factor = 1, bool store_precomputation = true>
 class RadixEightSVELayer {
 
+  /*
+   * Structured loads and stores need fewer shuffle stages when the vector has
+   * two 64-bit lanes; wider fixed-length vectors measured faster with the
+   * extra shuffle stages.
+   */
+  static constexpr std::uint64_t get_deinterleave_stages(void) noexcept {
+    return cntd == 2 ? 1 : 2;
+  }
+
+  static constexpr std::uint64_t get_interleave_stages(void) noexcept {
+    return cntd == 2 ? 1 : 3;
+  }
+
 public:
   using modmul_type = modmul_type_;
   using modulus_type = modmul_type::modulus_type;
@@ -206,7 +219,8 @@ public:
 
       for (std::uint64_t j{}; j < m; j += cntd * 8) {
         svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
-        load_and_deinterleave<2>(x0, x1, x2, x3, x4, x5, x6, x7, &src[j]);
+        load_and_deinterleave<get_deinterleave_stages()>(x0, x1, x2, x3, x4, x5,
+                                                         x6, x7, &src[j]);
 
         modmul_type::butterfly_forward(x0, x4);
         modmul_type::butterfly_forward(x1, x5, omega81, omega81_precomp);
@@ -223,7 +237,8 @@ public:
         modmul_type::butterfly_forward(x4, x5);
         modmul_type::butterfly_forward(x6, x7);
 
-        interleave_and_store<3>(&dst[j], x0, x1, x2, x3, x4, x5, x6, x7);
+        interleave_and_store<get_interleave_stages()>(&dst[j], x0, x1, x2, x3,
+                                                      x4, x5, x6, x7);
       }
     } else {
       throw std::invalid_argument{"Unsupported SVE vector length"};
@@ -416,7 +431,8 @@ public:
 
         for (std::uint64_t j{}; j < m; j += cntd * 8) {
           svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
-          load_and_deinterleave<2>(x0, x1, x2, x3, x4, x5, x6, x7, &src[j]);
+          load_and_deinterleave<get_deinterleave_stages()>(x0, x1, x2, x3, x4,
+                                                           x5, x6, x7, &src[j]);
 
           modmul_type::butterfly_forward(x0, x1);
           modmul_type::butterfly_forward(x2, x3, omega82, omega82_precomp);
@@ -434,7 +450,8 @@ public:
           modmul_type::butterfly_forward(x2, x6);
           modmul_type::butterfly_forward(x3, x7);
 
-          interleave_and_store<3>(&dst[j], x0, x1, x2, x3, x4, x5, x6, x7);
+          interleave_and_store<get_interleave_stages()>(&dst[j], x0, x1, x2, x3,
+                                                        x4, x5, x6, x7);
         }
       } else {
         svuint64_t m_inv, m_inv_precomp, omega81, omega81_precomp,
@@ -445,7 +462,8 @@ public:
 
         for (std::uint64_t j{}; j < m; j += cntd * 8) {
           svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
-          load_and_deinterleave<2>(x0, x1, x2, x3, x4, x5, x6, x7, &src[j]);
+          load_and_deinterleave<get_deinterleave_stages()>(x0, x1, x2, x3, x4,
+                                                           x5, x6, x7, &src[j]);
 
           modmul_type::butterfly_forward(x0, x1, m_inv, m_inv_precomp);
           modmul_type::butterfly_forward(x2, x3, omega82_m_inv,
@@ -467,7 +485,8 @@ public:
           modmul_type::butterfly_forward(x2, x6);
           modmul_type::butterfly_forward(x3, x7);
 
-          interleave_and_store<3>(&dst[j], x0, x1, x2, x3, x4, x5, x6, x7);
+          interleave_and_store<get_interleave_stages()>(&dst[j], x0, x1, x2, x3,
+                                                        x4, x5, x6, x7);
         }
       }
     } else {
