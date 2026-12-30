@@ -197,7 +197,7 @@ if(SVENTT_AVX512IFMA_BUILD)
                         benchmark::benchmark)
 endif()
 
-if(SVENTT_AVX512PACKING_BUILD)
+if(SVENTT_AVX512_BUILD)
   add_executable(test-packing-avx512 test-packing-avx512.cpp)
   target_compile_options(test-packing-avx512 PRIVATE ${SVENTT_CXX_FLAGS})
   target_link_libraries(test-packing-avx512 ${SVENTT_LINK_LIBRARIES}

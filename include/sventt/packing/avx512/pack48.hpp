@@ -21,6 +21,8 @@ inline constexpr std::uint32_t unpack48_keep_mask32{UINT32_C(0x3f3f'3f3f)};
 inline constexpr std::uint64_t unpack48_keep_mask64{
     UINT64_C(0x3f3f'3f3f'3f3f'3f3f)};
 
+#if defined(__AVX512VBMI__) && defined(__AVX512BW__) && defined(__AVX512VL__)
+
 inline constexpr std::array<std::uint8_t, 32> make_pack48_index4(void) {
   std::array<std::uint8_t, 32> index{};
   for (std::uint64_t word{}; word < 3; ++word) {
@@ -134,6 +136,76 @@ alignas(64) inline constexpr std::array<std::array<std::uint8_t, 64>,
                                         4> unpack48_block_index{
     make_unpack48_block_index()};
 
+#else
+
+inline constexpr std::uint64_t fallback48_value_mask{(UINT64_C(1) << 48) - 1};
+
+alignas(
+    64) inline constexpr std::array<std::uint64_t, 8> fallback48_pack_a_index{
+    0, 1, 2, 4, 5, 6, 0, 0};
+alignas(
+    64) inline constexpr std::array<std::uint64_t, 8> fallback48_pack_b_index{
+    3, 3, 3, 7, 7, 7, 0, 0};
+alignas(64) inline constexpr std::array<std::uint64_t, 8> fallback48_pack_shift{
+    0, 16, 32, 0, 16, 32, 0, 0};
+alignas(64) inline constexpr std::array<std::uint64_t,
+                                        8> fallback48_unpack_low_index{
+    0, 1, 2, 0, 3, 4, 5, 0};
+alignas(64) inline constexpr std::array<std::uint64_t,
+                                        8> fallback48_unpack_t0_index{
+    0, 0, 0, 0, 0, 0, 0, 3};
+alignas(64) inline constexpr std::array<std::uint64_t,
+                                        8> fallback48_unpack_t1_index{
+    0, 0, 0, 1, 0, 0, 0, 4};
+alignas(64) inline constexpr std::array<std::uint64_t,
+                                        8> fallback48_unpack_t2_index{
+    0, 0, 0, 2, 0, 0, 0, 5};
+alignas(64) inline constexpr std::array<std::uint64_t, 8> fallback48_mask_hi16{
+    0, 0, 0, UINT64_C(0xffff'0000), 0, 0, 0, UINT64_C(0xffff'0000)};
+alignas(64) inline constexpr std::array<std::uint64_t, 8> fallback48_mask_hi32{
+    0, 0, 0, UINT64_C(0x0000'ffff'0000'0000),
+    0, 0, 0, UINT64_C(0x0000'ffff'0000'0000)};
+
+inline constexpr std::array<std::array<std::uint64_t, 8>, 3>
+make_fallback48_pack_block_index(void) {
+  std::array<std::array<std::uint64_t, 8>, 3> indices{};
+  for (std::uint64_t block{}; block < 3; ++block) {
+    for (std::uint64_t lane{}; lane < 8; ++lane) {
+      const std::uint64_t global_word{8 * block + lane};
+      const std::uint64_t pair{global_word / 6};
+      const std::uint64_t pair_word{global_word % 6};
+      indices[block][lane] = (pair == block ? 0 : 8) + pair_word;
+    }
+  }
+  return indices;
+}
+
+inline constexpr std::array<std::array<std::uint64_t, 8>, 4>
+make_fallback48_unpack_block_index(void) {
+  std::array<std::array<std::uint64_t, 8>, 4> indices{};
+  for (std::uint64_t block{}; block < 4; ++block) {
+    const std::uint64_t first_word{6 * block};
+    const std::uint64_t first_vector{first_word / 8};
+    for (std::uint64_t lane{}; lane < 6; ++lane) {
+      const std::uint64_t global_word{first_word + lane};
+      const std::uint64_t source_vector{global_word / 8};
+      const std::uint64_t source_lane{global_word % 8};
+      indices[block][lane] =
+          (source_vector == first_vector ? 0 : 8) + source_lane;
+    }
+  }
+  return indices;
+}
+
+alignas(64) inline constexpr std::array<std::array<std::uint64_t, 8>,
+                                        3> fallback48_pack_block_index{
+    make_fallback48_pack_block_index()};
+alignas(64) inline constexpr std::array<std::array<std::uint64_t, 8>,
+                                        4> fallback48_unpack_block_index{
+    make_fallback48_unpack_block_index()};
+
+#endif
+
 } // namespace packing_detail
 } // namespace avx512
 
@@ -181,37 +253,91 @@ public:
   }
 
   static inline __m256i pack_vector4(const __m256i x) noexcept {
+#if defined(__AVX512VBMI__) && defined(__AVX512BW__) && defined(__AVX512VL__)
     const __m256i index{_mm256_load_si256(reinterpret_cast<const __m256i *>(
         avx512::packing_detail::pack48_index4.data()))};
     return _mm256_permutexvar_epi8(index, x);
+#else
+    const __m512i wide{_mm512_maskz_mov_epi64(0x0f, _mm512_castsi256_si512(x))};
+    return _mm512_castsi512_si256(pack_vector8(wide));
+#endif
   }
 
   static inline __m256i unpack_vector4(const __m256i x) noexcept {
+#if defined(__AVX512VBMI__) && defined(__AVX512BW__) && defined(__AVX512VL__)
     const __m256i index{_mm256_load_si256(reinterpret_cast<const __m256i *>(
         avx512::packing_detail::unpack48_index4.data()))};
     const __mmask32 keep_mask{avx512::packing_detail::unpack48_keep_mask32};
     return _mm256_maskz_permutexvar_epi8(keep_mask, index, x);
+#else
+    const __m512i wide{_mm512_maskz_mov_epi64(0x07, _mm512_castsi256_si512(x))};
+    return _mm512_castsi512_si256(unpack_vector8(wide));
+#endif
   }
 
   static inline __m512i pack_vector8(const __m512i x) noexcept {
+#if defined(__AVX512VBMI__) && defined(__AVX512BW__) && defined(__AVX512VL__)
     const __m512i index{
         _mm512_load_si512(avx512::packing_detail::pack48_index8.data())};
     return _mm512_permutexvar_epi8(index, x);
+#else
+    using namespace avx512::packing_detail;
+    const __m512i index_a{_mm512_load_si512(fallback48_pack_a_index.data())};
+    const __m512i index_b{_mm512_load_si512(fallback48_pack_b_index.data())};
+    const __m512i shift{_mm512_load_si512(fallback48_pack_shift.data())};
+    const __m512i a{_mm512_permutexvar_epi64(index_a, x)};
+    const __m512i b{_mm512_permutexvar_epi64(index_b, x)};
+    const __m512i high{_mm512_slli_epi64(_mm512_srlv_epi64(b, shift), 48)};
+    const __m512i mask{_mm512_set1_epi64(fallback48_value_mask)};
+    return _mm512_or_si512(_mm512_and_si512(a, mask), high);
+#endif
   }
 
   static inline __m512i unpack_vector8(const __m512i x) noexcept {
+#if defined(__AVX512VBMI__) && defined(__AVX512BW__) && defined(__AVX512VL__)
     const __m512i index{
         _mm512_load_si512(avx512::packing_detail::unpack48_index8.data())};
     const __mmask64 keep_mask{avx512::packing_detail::unpack48_keep_mask64};
     return _mm512_maskz_permutexvar_epi8(keep_mask, index, x);
+#else
+    using namespace avx512::packing_detail;
+    const __m512i low_index{
+        _mm512_load_si512(fallback48_unpack_low_index.data())};
+    const __m512i t0_index{
+        _mm512_load_si512(fallback48_unpack_t0_index.data())};
+    const __m512i t1_index{
+        _mm512_load_si512(fallback48_unpack_t1_index.data())};
+    const __m512i t2_index{
+        _mm512_load_si512(fallback48_unpack_t2_index.data())};
+    const __m512i mask{_mm512_set1_epi64(fallback48_value_mask)};
+    const __m512i mask_hi16{_mm512_load_si512(fallback48_mask_hi16.data())};
+    const __m512i mask_hi32{_mm512_load_si512(fallback48_mask_hi32.data())};
+    const __m512i low{
+        _mm512_and_si512(_mm512_permutexvar_epi64(low_index, x), mask)};
+    const __m512i t0{
+        _mm512_srli_epi64(_mm512_permutexvar_epi64(t0_index, x), 48)};
+    const __m512i t1{_mm512_and_si512(
+        _mm512_srli_epi64(_mm512_permutexvar_epi64(t1_index, x), 32),
+        mask_hi16)};
+    const __m512i t2{_mm512_and_si512(
+        _mm512_srli_epi64(_mm512_permutexvar_epi64(t2_index, x), 16),
+        mask_hi32)};
+    const __m512i high{_mm512_or_si512(_mm512_or_si512(t0, t1), t2)};
+    return _mm512_mask_blend_epi64(0x88, low, high);
+#endif
   }
 
   static inline void pack_group(std::byte *const dst,
                                 const std::uint64_t *const src) noexcept {
+#if defined(__AVX512VBMI__) && defined(__AVX512BW__) && defined(__AVX512VL__)
     const __m256i x{_mm256_loadu_si256(reinterpret_cast<const __m256i *>(src))};
     const __m256i packed{pack_vector4(x)};
     const __mmask32 store_mask{avx512::packing_detail::pack48_store_mask24};
     _mm256_mask_storeu_epi8(dst, store_mask, packed);
+#else
+    const __m512i x{_mm512_maskz_loadu_epi64(0x0f, src)};
+    _mm512_mask_storeu_epi64(dst, 0x07, pack_vector8(x));
+#endif
   }
 
   static inline void pack_group(std::uint64_t *const dst,
@@ -221,10 +347,15 @@ public:
 
   static inline void unpack_group(std::uint64_t *const dst,
                                   const std::byte *const src) noexcept {
+#if defined(__AVX512VBMI__) && defined(__AVX512BW__) && defined(__AVX512VL__)
     const __mmask32 load_mask{avx512::packing_detail::pack48_store_mask24};
     const __m256i packed{_mm256_maskz_loadu_epi8(load_mask, src)};
     const __m256i x{unpack_vector4(packed)};
     _mm256_storeu_si256(reinterpret_cast<__m256i *>(dst), x);
+#else
+    const __m512i packed{_mm512_maskz_loadu_epi64(0x07, src)};
+    _mm512_mask_storeu_epi64(dst, 0x0f, unpack_vector8(packed));
+#endif
   }
 
   static inline void unpack_group(std::uint64_t *const dst,
@@ -236,8 +367,12 @@ public:
                                const std::uint64_t *const src) noexcept {
     const __m512i x{_mm512_loadu_si512(src)};
     const __m512i packed{pack_vector8(x)};
+#if defined(__AVX512VBMI__) && defined(__AVX512BW__) && defined(__AVX512VL__)
     const __mmask64 store_mask{avx512::packing_detail::pack48_store_mask48};
     _mm512_mask_storeu_epi8(dst, store_mask, packed);
+#else
+    _mm512_mask_storeu_epi64(dst, 0x3f, packed);
+#endif
   }
 
   static inline void pack_pair(std::uint64_t *const dst,
@@ -247,8 +382,12 @@ public:
 
   static inline void unpack_pair(std::uint64_t *const dst,
                                  const std::byte *const src) noexcept {
+#if defined(__AVX512VBMI__) && defined(__AVX512BW__) && defined(__AVX512VL__)
     const __mmask64 load_mask{avx512::packing_detail::pack48_store_mask48};
     const __m512i packed{_mm512_maskz_loadu_epi8(load_mask, src)};
+#else
+    const __m512i packed{_mm512_maskz_loadu_epi64(0x3f, src)};
+#endif
     _mm512_storeu_si512(dst, unpack_vector8(packed));
   }
 
@@ -258,6 +397,7 @@ public:
   }
 
 private:
+#if defined(__AVX512VBMI__) && defined(__AVX512BW__) && defined(__AVX512VL__)
   template <std::uint64_t block>
   static inline __m512i pack_block_output(const __m512i a,
                                           const __m512i b) noexcept {
@@ -278,33 +418,61 @@ private:
       return _mm512_maskz_permutex2var_epi8(keep_mask, a, index, b);
     }
   }
+#endif
 
 public:
   static inline void pack_block_vectors(__m512i (&dst)[3],
                                         const __m512i (&src)[4]) noexcept {
+#if defined(__AVX512VBMI__) && defined(__AVX512BW__) && defined(__AVX512VL__)
     dst[0] = pack_block_output<0>(src[0], src[1]);
     dst[1] = pack_block_output<1>(src[1], src[2]);
     dst[2] = pack_block_output<2>(src[2], src[3]);
+#else
+    __m512i pairs[4];
+    for (std::uint64_t pair{}; pair < 4; ++pair) {
+      pairs[pair] = pack_vector8(src[pair]);
+    }
+    for (std::uint64_t block{}; block < 3; ++block) {
+      const __m512i index{_mm512_load_si512(
+          avx512::packing_detail::fallback48_pack_block_index[block].data())};
+      dst[block] =
+          _mm512_permutex2var_epi64(pairs[block], index, pairs[block + 1]);
+    }
+#endif
   }
 
   static inline void unpack_block_vectors(__m512i (&dst)[4],
                                           const __m512i (&src)[3]) noexcept {
+#if defined(__AVX512VBMI__) && defined(__AVX512BW__) && defined(__AVX512VL__)
     dst[0] = unpack_block_output<0>(src[0], src[0]);
     dst[1] = unpack_block_output<1>(src[0], src[1]);
     dst[2] = unpack_block_output<2>(src[1], src[2]);
     dst[3] = unpack_block_output<3>(src[2], src[2]);
+#else
+    for (std::uint64_t block{}; block < 4; ++block) {
+      const std::uint64_t first_word{6 * block};
+      const std::uint64_t first_vector{first_word / 8};
+      const std::uint64_t last_vector{(first_word + 5) / 8};
+      const __m512i index{_mm512_load_si512(
+          avx512::packing_detail::fallback48_unpack_block_index[block].data())};
+      const __m512i words{_mm512_permutex2var_epi64(src[first_vector], index,
+                                                    src[last_vector])};
+      dst[block] = unpack_vector8(words);
+    }
+#endif
   }
 
   static inline void pack_block(std::byte *const dst,
                                 const std::uint64_t *const src) noexcept {
-    const __m512i x0{_mm512_loadu_si512(&src[0])};
-    const __m512i x1{_mm512_loadu_si512(&src[8])};
-    const __m512i x2{_mm512_loadu_si512(&src[16])};
-    const __m512i x3{_mm512_loadu_si512(&src[24])};
-
-    _mm512_storeu_si512(&dst[0], pack_block_output<0>(x0, x1));
-    _mm512_storeu_si512(&dst[64], pack_block_output<1>(x1, x2));
-    _mm512_storeu_si512(&dst[128], pack_block_output<2>(x2, x3));
+    __m512i values[4];
+    for (std::uint64_t pair{}; pair < 4; ++pair) {
+      values[pair] = _mm512_loadu_si512(&src[pair * 8]);
+    }
+    __m512i packed[3];
+    pack_block_vectors(packed, values);
+    for (std::uint64_t block{}; block < 3; ++block) {
+      _mm512_storeu_si512(&dst[block * 64], packed[block]);
+    }
   }
 
   static inline void pack_block(std::uint64_t *const dst,
@@ -314,14 +482,15 @@ public:
 
   static inline void unpack_block(std::uint64_t *const dst,
                                   const std::byte *const src) noexcept {
-    const __m512i p0{_mm512_loadu_si512(&src[0])};
-    const __m512i p1{_mm512_loadu_si512(&src[64])};
-    const __m512i p2{_mm512_loadu_si512(&src[128])};
-
-    _mm512_storeu_si512(&dst[0], unpack_block_output<0>(p0, p0));
-    _mm512_storeu_si512(&dst[8], unpack_block_output<1>(p0, p1));
-    _mm512_storeu_si512(&dst[16], unpack_block_output<2>(p1, p2));
-    _mm512_storeu_si512(&dst[24], unpack_block_output<3>(p2, p2));
+    __m512i packed[3];
+    for (std::uint64_t block{}; block < 3; ++block) {
+      packed[block] = _mm512_loadu_si512(&src[block * 64]);
+    }
+    __m512i values[4];
+    unpack_block_vectors(values, packed);
+    for (std::uint64_t pair{}; pair < 4; ++pair) {
+      _mm512_storeu_si512(&dst[pair * 8], values[pair]);
+    }
   }
 
   static inline void unpack_block(std::uint64_t *const dst,

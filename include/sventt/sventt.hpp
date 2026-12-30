@@ -161,8 +161,7 @@
 
 #endif
 
-#if defined(__AVX512F__) && defined(__AVX512BW__) &&                           \
-    defined(__AVX512VBMI__) && defined(__AVX512VL__)
+#if defined(__AVX512F__)
 
 #include "sventt/packing/avx512/ntt-io.hpp"
 #include "sventt/packing/avx512/pack48.hpp"
