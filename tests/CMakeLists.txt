@@ -69,6 +69,12 @@ target_link_libraries(test-extended-harvey Boost::boost GTest::gtest_main)
 gtest_discover_tests(test-extended-harvey)
 
 if(SVENTT_SVE_BUILD)
+  add_executable(test-modmul-sve test-modmul-sve.cpp)
+  target_compile_options(test-modmul-sve PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(test-modmul-sve ${SVENTT_LINK_LIBRARIES}
+                        GTest::gtest_main)
+  add_test(NAME test-modmul-sve COMMAND test-modmul-sve)
+
   add_executable(bench-stream-cmg bench-stream-cmg.cpp)
   target_compile_options(bench-stream-cmg PRIVATE -fopenmp)
   target_link_libraries(bench-stream-cmg benchmark::benchmark_main -fopenmp)
@@ -174,7 +180,11 @@ if(SVENTT_SVE_BUILD)
     ntt_test_list
     iterative-sve-radix2-two10
     iterative-sve-radix4-two12
+    iterative-sve-radix4-p63-two12
+    iterative-sve-radix4-p64-two12
     iterative-sve-radix8-two12
+    iterative-sve-radix8-p63-two12
+    iterative-sve-radix8-p64-two12
     iterative-sve-extended-harvey-radix4-two12
     iterative-sve-extended-harvey-radix8-two12
     recursive-sve-radix248-two13
@@ -186,7 +196,11 @@ if(SVENTT_ASIMD_BUILD)
     ntt_test_list
     iterative-asimd-radix2-two10
     iterative-asimd-radix4-two12
+    iterative-asimd-radix4-p63-two12
+    iterative-asimd-radix4-p64-two12
     iterative-asimd-radix8-two12
+    iterative-asimd-radix8-p63-two12
+    iterative-asimd-radix8-p64-two12
     iterative-asimd-extended-harvey-radix4-two12
     iterative-asimd-extended-harvey-radix8-two12
     recursive-asimd-radix248-two13
@@ -223,7 +237,11 @@ if(SVENTT_AVX512_BUILD)
     ntt_test_list
     iterative-avx512-radix2-two10
     iterative-avx512-radix4-two12
+    iterative-avx512-radix4-p63-two12
+    iterative-avx512-radix4-p64-two12
     iterative-avx512-radix8-two12
+    iterative-avx512-radix8-p63-two12
+    iterative-avx512-radix8-p64-two12
     iterative-avx512-extended-harvey-radix4-two12
     iterative-avx512-extended-harvey-radix8-two12
     recursive-avx512-radix248-two13
