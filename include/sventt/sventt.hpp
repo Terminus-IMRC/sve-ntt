@@ -161,4 +161,12 @@
 
 #endif
 
+#if defined(__AVX512F__) && defined(__AVX512BW__) &&                           \
+    defined(__AVX512VBMI__) && defined(__AVX512VL__)
+
+#include "sventt/packing/avx512/pack48.hpp"
+#include "sventt/packing/avx512/pack56.hpp"
+
+#endif
+
 #endif /* SVENTT_HPP_INCLUDED */

@@ -197,6 +197,14 @@ if(SVENTT_AVX512IFMA_BUILD)
                         benchmark::benchmark)
 endif()
 
+if(SVENTT_AVX512PACKING_BUILD)
+  add_executable(test-packing-avx512 test-packing-avx512.cpp)
+  target_compile_options(test-packing-avx512 PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(test-packing-avx512 ${SVENTT_LINK_LIBRARIES}
+                        GTest::gtest_main)
+  add_test(NAME test-packing-avx512 COMMAND test-packing-avx512)
+endif()
+
 set(ntt_test_list
     iterative-scalar-radix2-two5
     iterative-scalar-radix2-two10

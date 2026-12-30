@@ -20,6 +20,9 @@ sventt_check_source(SVENTT_AVX2_BUILD "static_assert(__AVX2__);")
 sventt_check_source(SVENTT_AVX512_BUILD "static_assert(__AVX512F__);")
 sventt_check_source(SVENTT_AVX512IFMA_BUILD
                     "static_assert(__AVX512IFMA__ && __AVX512DQ__);")
+sventt_check_source(
+  SVENTT_AVX512PACKING_BUILD
+  "static_assert(__AVX512F__ && __AVX512BW__ && __AVX512VBMI__ && __AVX512VL__);")
 sventt_check_source(SVENTT_ASIMD_BUILD "static_assert(__ARM_NEON);")
 sventt_check_source(SVENTT_HAS_SVE "static_assert(__ARM_FEATURE_SVE);")
 sventt_check_source(
@@ -29,6 +32,7 @@ sventt_check_source(
 message(STATUS "SVENTT_AVX2_BUILD: ${SVENTT_AVX2_BUILD}")
 message(STATUS "SVENTT_AVX512_BUILD: ${SVENTT_AVX512_BUILD}")
 message(STATUS "SVENTT_AVX512IFMA_BUILD: ${SVENTT_AVX512IFMA_BUILD}")
+message(STATUS "SVENTT_AVX512PACKING_BUILD: ${SVENTT_AVX512PACKING_BUILD}")
 message(STATUS "SVENTT_ASIMD_BUILD: ${SVENTT_ASIMD_BUILD}")
 message(STATUS "SVENTT_SVE_BUILD: ${SVENTT_SVE_BUILD}")
 
