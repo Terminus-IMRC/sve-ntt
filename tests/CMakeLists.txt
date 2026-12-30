@@ -52,6 +52,12 @@ target_compile_options(test-lazy-ntt PRIVATE ${SVENTT_CXX_FLAGS})
 target_link_libraries(test-lazy-ntt ${SVENTT_LINK_LIBRARIES} GTest::gtest_main)
 add_test(NAME test-lazy-ntt COMMAND test-lazy-ntt)
 
+add_executable(test-lazy-cross-isa test-lazy-cross-isa.cpp)
+target_compile_options(test-lazy-cross-isa PRIVATE ${SVENTT_CXX_FLAGS})
+target_link_libraries(test-lazy-cross-isa ${SVENTT_LINK_LIBRARIES}
+                      GTest::gtest_main)
+add_test(NAME test-lazy-cross-isa COMMAND test-lazy-cross-isa)
+
 add_executable(bench-modmul-scalar bench-modmul-scalar.cpp)
 target_compile_options(bench-modmul-scalar PRIVATE ${SVENTT_CXX_FLAGS})
 target_link_libraries(bench-modmul-scalar ${SVENTT_LINK_LIBRARIES}
