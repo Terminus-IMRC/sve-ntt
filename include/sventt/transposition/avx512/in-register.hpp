@@ -59,6 +59,167 @@ public:
       }
     }
   }
+
+  template <class modmul_type>
+  static void transpose_twiddle_before(
+      std::uint64_t *const dst, const std::uint64_t *const src,
+      const std::uint64_t src_rows, const std::uint64_t src_cols,
+      const std::uint64_t ld_dst, const std::uint64_t ld_src,
+      const std::uint64_t *const twiddles, const std::uint64_t twiddle_ld,
+      const std::uint64_t column_offset) {
+    if (src_rows % block_rows != 0 || src_cols % block_cols != 0) {
+      throw std::invalid_argument{
+          "Matrix dimensions are not divisible by block dimensions"};
+    }
+    if (block_rows % avx512::cntd != 0 || block_cols % avx512::cntd != 0) {
+      throw std::invalid_argument{
+          "Block dimensions are not divisible by AVX-512 vector length"};
+    }
+
+    for (std::uint64_t i{}; i < src_rows; i += block_rows) {
+      for (std::uint64_t j{}; j < src_cols; j += block_cols) {
+        for (std::uint64_t ii{}; ii < block_rows; ii += avx512::cntd) {
+          for (std::uint64_t jj{}; jj < block_cols; jj += avx512::cntd) {
+            const std::uint64_t col{column_offset + j + jj};
+            __m512i x0, x1, x2, x3, x4, x5, x6, x7;
+
+            x0 = avx512::load(&src[ld_src * (i + ii + 0) + j + jj]);
+            x1 = avx512::load(&src[ld_src * (i + ii + 1) + j + jj]);
+            x2 = avx512::load(&src[ld_src * (i + ii + 2) + j + jj]);
+            x3 = avx512::load(&src[ld_src * (i + ii + 3) + j + jj]);
+            x4 = avx512::load(&src[ld_src * (i + ii + 4) + j + jj]);
+            x5 = avx512::load(&src[ld_src * (i + ii + 5) + j + jj]);
+            x6 = avx512::load(&src[ld_src * (i + ii + 6) + j + jj]);
+            x7 = avx512::load(&src[ld_src * (i + ii + 7) + j + jj]);
+
+            const std::uint64_t *const tw0{
+                &twiddles[(i + ii + 0) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw1{
+                &twiddles[(i + ii + 1) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw2{
+                &twiddles[(i + ii + 2) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw3{
+                &twiddles[(i + ii + 3) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw4{
+                &twiddles[(i + ii + 4) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw5{
+                &twiddles[(i + ii + 5) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw6{
+                &twiddles[(i + ii + 6) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw7{
+                &twiddles[(i + ii + 7) * twiddle_ld + 2 * col]};
+            x0 = modmul_type::multiply_normalize(
+                x0, avx512::load(tw0), avx512::load(&tw0[avx512::cntd]));
+            x1 = modmul_type::multiply_normalize(
+                x1, avx512::load(tw1), avx512::load(&tw1[avx512::cntd]));
+            x2 = modmul_type::multiply_normalize(
+                x2, avx512::load(tw2), avx512::load(&tw2[avx512::cntd]));
+            x3 = modmul_type::multiply_normalize(
+                x3, avx512::load(tw3), avx512::load(&tw3[avx512::cntd]));
+            x4 = modmul_type::multiply_normalize(
+                x4, avx512::load(tw4), avx512::load(&tw4[avx512::cntd]));
+            x5 = modmul_type::multiply_normalize(
+                x5, avx512::load(tw5), avx512::load(&tw5[avx512::cntd]));
+            x6 = modmul_type::multiply_normalize(
+                x6, avx512::load(tw6), avx512::load(&tw6[avx512::cntd]));
+            x7 = modmul_type::multiply_normalize(
+                x7, avx512::load(tw7), avx512::load(&tw7[avx512::cntd]));
+
+            avx512::transpose_8x8(x0, x1, x2, x3, x4, x5, x6, x7);
+
+            avx512::store(&dst[ld_dst * (j + jj + 0) + i + ii], x0);
+            avx512::store(&dst[ld_dst * (j + jj + 1) + i + ii], x1);
+            avx512::store(&dst[ld_dst * (j + jj + 2) + i + ii], x2);
+            avx512::store(&dst[ld_dst * (j + jj + 3) + i + ii], x3);
+            avx512::store(&dst[ld_dst * (j + jj + 4) + i + ii], x4);
+            avx512::store(&dst[ld_dst * (j + jj + 5) + i + ii], x5);
+            avx512::store(&dst[ld_dst * (j + jj + 6) + i + ii], x6);
+            avx512::store(&dst[ld_dst * (j + jj + 7) + i + ii], x7);
+          }
+        }
+      }
+    }
+  }
+
+  template <class modmul_type>
+  static void transpose_twiddle_after(
+      std::uint64_t *const dst, const std::uint64_t *const src,
+      const std::uint64_t src_rows, const std::uint64_t src_cols,
+      const std::uint64_t ld_dst, const std::uint64_t ld_src,
+      const std::uint64_t *const twiddles, const std::uint64_t twiddle_ld,
+      const std::uint64_t column_offset) {
+    if (src_rows % block_rows != 0 || src_cols % block_cols != 0) {
+      throw std::invalid_argument{
+          "Matrix dimensions are not divisible by block dimensions"};
+    }
+    if (block_rows % avx512::cntd != 0 || block_cols % avx512::cntd != 0) {
+      throw std::invalid_argument{
+          "Block dimensions are not divisible by AVX-512 vector length"};
+    }
+
+    for (std::uint64_t i{}; i < src_rows; i += block_rows) {
+      for (std::uint64_t j{}; j < src_cols; j += block_cols) {
+        for (std::uint64_t ii{}; ii < block_rows; ii += avx512::cntd) {
+          for (std::uint64_t jj{}; jj < block_cols; jj += avx512::cntd) {
+            const std::uint64_t col{column_offset + i + ii};
+            __m512i x0, x1, x2, x3, x4, x5, x6, x7;
+
+            x0 = avx512::load(&src[ld_src * (i + ii + 0) + j + jj]);
+            x1 = avx512::load(&src[ld_src * (i + ii + 1) + j + jj]);
+            x2 = avx512::load(&src[ld_src * (i + ii + 2) + j + jj]);
+            x3 = avx512::load(&src[ld_src * (i + ii + 3) + j + jj]);
+            x4 = avx512::load(&src[ld_src * (i + ii + 4) + j + jj]);
+            x5 = avx512::load(&src[ld_src * (i + ii + 5) + j + jj]);
+            x6 = avx512::load(&src[ld_src * (i + ii + 6) + j + jj]);
+            x7 = avx512::load(&src[ld_src * (i + ii + 7) + j + jj]);
+
+            avx512::transpose_8x8(x0, x1, x2, x3, x4, x5, x6, x7);
+
+            const std::uint64_t *const tw0{
+                &twiddles[(j + jj + 0) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw1{
+                &twiddles[(j + jj + 1) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw2{
+                &twiddles[(j + jj + 2) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw3{
+                &twiddles[(j + jj + 3) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw4{
+                &twiddles[(j + jj + 4) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw5{
+                &twiddles[(j + jj + 5) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw6{
+                &twiddles[(j + jj + 6) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw7{
+                &twiddles[(j + jj + 7) * twiddle_ld + 2 * col]};
+            x0 = modmul_type::multiply_normalize(
+                x0, avx512::load(tw0), avx512::load(&tw0[avx512::cntd]));
+            avx512::store(&dst[ld_dst * (j + jj + 0) + i + ii], x0);
+            x1 = modmul_type::multiply_normalize(
+                x1, avx512::load(tw1), avx512::load(&tw1[avx512::cntd]));
+            avx512::store(&dst[ld_dst * (j + jj + 1) + i + ii], x1);
+            x2 = modmul_type::multiply_normalize(
+                x2, avx512::load(tw2), avx512::load(&tw2[avx512::cntd]));
+            avx512::store(&dst[ld_dst * (j + jj + 2) + i + ii], x2);
+            x3 = modmul_type::multiply_normalize(
+                x3, avx512::load(tw3), avx512::load(&tw3[avx512::cntd]));
+            avx512::store(&dst[ld_dst * (j + jj + 3) + i + ii], x3);
+            x4 = modmul_type::multiply_normalize(
+                x4, avx512::load(tw4), avx512::load(&tw4[avx512::cntd]));
+            avx512::store(&dst[ld_dst * (j + jj + 4) + i + ii], x4);
+            x5 = modmul_type::multiply_normalize(
+                x5, avx512::load(tw5), avx512::load(&tw5[avx512::cntd]));
+            avx512::store(&dst[ld_dst * (j + jj + 5) + i + ii], x5);
+            x6 = modmul_type::multiply_normalize(
+                x6, avx512::load(tw6), avx512::load(&tw6[avx512::cntd]));
+            avx512::store(&dst[ld_dst * (j + jj + 6) + i + ii], x6);
+            x7 = modmul_type::multiply_normalize(
+                x7, avx512::load(tw7), avx512::load(&tw7[avx512::cntd]));
+            avx512::store(&dst[ld_dst * (j + jj + 7) + i + ii], x7);
+          }
+        }
+      }
+    }
+  }
 };
 
 template <std::uint64_t block_rows, std::uint64_t block_cols>
@@ -110,6 +271,169 @@ public:
             avx512::store(&dst[ld_dst * (j + jj + 4) + i + ii], x4);
             avx512::store(&dst[ld_dst * (j + jj + 5) + i + ii], x5);
             avx512::store(&dst[ld_dst * (j + jj + 6) + i + ii], x6);
+            avx512::store(&dst[ld_dst * (j + jj + 7) + i + ii], x7);
+          }
+        }
+      }
+    }
+  }
+
+  template <class modmul_type>
+  static void transpose_twiddle_before(
+      std::uint64_t *const dst, const std::uint64_t *const src,
+      const std::uint64_t src_rows, const std::uint64_t src_cols,
+      const std::uint64_t ld_dst, const std::uint64_t ld_src,
+      const std::uint64_t *const twiddles, const std::uint64_t twiddle_ld,
+      const std::uint64_t column_offset) {
+    if (src_rows % block_rows != 0 || src_cols % block_cols != 0) {
+      throw std::invalid_argument{
+          "Matrix dimensions are not divisible by block dimensions"};
+    }
+    if (block_rows % avx512::cntd != 0 || block_cols % avx512::cntd != 0) {
+      throw std::invalid_argument{
+          "Block dimensions are not divisible by AVX-512 vector length"};
+    }
+
+#pragma omp for collapse(2)
+    for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
+      for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
+        for (std::uint64_t ii = 0; ii < block_rows; ii += avx512::cntd) {
+          for (std::uint64_t jj = 0; jj < block_cols; jj += avx512::cntd) {
+            const std::uint64_t col{column_offset + j + jj};
+            __m512i x0, x1, x2, x3, x4, x5, x6, x7;
+
+            x0 = avx512::load(&src[ld_src * (i + ii + 0) + j + jj]);
+            x1 = avx512::load(&src[ld_src * (i + ii + 1) + j + jj]);
+            x2 = avx512::load(&src[ld_src * (i + ii + 2) + j + jj]);
+            x3 = avx512::load(&src[ld_src * (i + ii + 3) + j + jj]);
+            x4 = avx512::load(&src[ld_src * (i + ii + 4) + j + jj]);
+            x5 = avx512::load(&src[ld_src * (i + ii + 5) + j + jj]);
+            x6 = avx512::load(&src[ld_src * (i + ii + 6) + j + jj]);
+            x7 = avx512::load(&src[ld_src * (i + ii + 7) + j + jj]);
+
+            const std::uint64_t *const tw0{
+                &twiddles[(i + ii + 0) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw1{
+                &twiddles[(i + ii + 1) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw2{
+                &twiddles[(i + ii + 2) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw3{
+                &twiddles[(i + ii + 3) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw4{
+                &twiddles[(i + ii + 4) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw5{
+                &twiddles[(i + ii + 5) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw6{
+                &twiddles[(i + ii + 6) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw7{
+                &twiddles[(i + ii + 7) * twiddle_ld + 2 * col]};
+            x0 = modmul_type::multiply_normalize(
+                x0, avx512::load(tw0), avx512::load(&tw0[avx512::cntd]));
+            x1 = modmul_type::multiply_normalize(
+                x1, avx512::load(tw1), avx512::load(&tw1[avx512::cntd]));
+            x2 = modmul_type::multiply_normalize(
+                x2, avx512::load(tw2), avx512::load(&tw2[avx512::cntd]));
+            x3 = modmul_type::multiply_normalize(
+                x3, avx512::load(tw3), avx512::load(&tw3[avx512::cntd]));
+            x4 = modmul_type::multiply_normalize(
+                x4, avx512::load(tw4), avx512::load(&tw4[avx512::cntd]));
+            x5 = modmul_type::multiply_normalize(
+                x5, avx512::load(tw5), avx512::load(&tw5[avx512::cntd]));
+            x6 = modmul_type::multiply_normalize(
+                x6, avx512::load(tw6), avx512::load(&tw6[avx512::cntd]));
+            x7 = modmul_type::multiply_normalize(
+                x7, avx512::load(tw7), avx512::load(&tw7[avx512::cntd]));
+
+            avx512::transpose_8x8(x0, x1, x2, x3, x4, x5, x6, x7);
+
+            avx512::store(&dst[ld_dst * (j + jj + 0) + i + ii], x0);
+            avx512::store(&dst[ld_dst * (j + jj + 1) + i + ii], x1);
+            avx512::store(&dst[ld_dst * (j + jj + 2) + i + ii], x2);
+            avx512::store(&dst[ld_dst * (j + jj + 3) + i + ii], x3);
+            avx512::store(&dst[ld_dst * (j + jj + 4) + i + ii], x4);
+            avx512::store(&dst[ld_dst * (j + jj + 5) + i + ii], x5);
+            avx512::store(&dst[ld_dst * (j + jj + 6) + i + ii], x6);
+            avx512::store(&dst[ld_dst * (j + jj + 7) + i + ii], x7);
+          }
+        }
+      }
+    }
+  }
+
+  template <class modmul_type>
+  static void transpose_twiddle_after(
+      std::uint64_t *const dst, const std::uint64_t *const src,
+      const std::uint64_t src_rows, const std::uint64_t src_cols,
+      const std::uint64_t ld_dst, const std::uint64_t ld_src,
+      const std::uint64_t *const twiddles, const std::uint64_t twiddle_ld,
+      const std::uint64_t column_offset) {
+    if (src_rows % block_rows != 0 || src_cols % block_cols != 0) {
+      throw std::invalid_argument{
+          "Matrix dimensions are not divisible by block dimensions"};
+    }
+    if (block_rows % avx512::cntd != 0 || block_cols % avx512::cntd != 0) {
+      throw std::invalid_argument{
+          "Block dimensions are not divisible by AVX-512 vector length"};
+    }
+
+#pragma omp for collapse(2)
+    for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
+      for (std::uint64_t j = 0; j < src_cols; j += block_cols) {
+        for (std::uint64_t ii = 0; ii < block_rows; ii += avx512::cntd) {
+          for (std::uint64_t jj = 0; jj < block_cols; jj += avx512::cntd) {
+            const std::uint64_t col{column_offset + i + ii};
+            __m512i x0, x1, x2, x3, x4, x5, x6, x7;
+
+            x0 = avx512::load(&src[ld_src * (i + ii + 0) + j + jj]);
+            x1 = avx512::load(&src[ld_src * (i + ii + 1) + j + jj]);
+            x2 = avx512::load(&src[ld_src * (i + ii + 2) + j + jj]);
+            x3 = avx512::load(&src[ld_src * (i + ii + 3) + j + jj]);
+            x4 = avx512::load(&src[ld_src * (i + ii + 4) + j + jj]);
+            x5 = avx512::load(&src[ld_src * (i + ii + 5) + j + jj]);
+            x6 = avx512::load(&src[ld_src * (i + ii + 6) + j + jj]);
+            x7 = avx512::load(&src[ld_src * (i + ii + 7) + j + jj]);
+
+            avx512::transpose_8x8(x0, x1, x2, x3, x4, x5, x6, x7);
+
+            const std::uint64_t *const tw0{
+                &twiddles[(j + jj + 0) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw1{
+                &twiddles[(j + jj + 1) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw2{
+                &twiddles[(j + jj + 2) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw3{
+                &twiddles[(j + jj + 3) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw4{
+                &twiddles[(j + jj + 4) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw5{
+                &twiddles[(j + jj + 5) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw6{
+                &twiddles[(j + jj + 6) * twiddle_ld + 2 * col]};
+            const std::uint64_t *const tw7{
+                &twiddles[(j + jj + 7) * twiddle_ld + 2 * col]};
+            x0 = modmul_type::multiply_normalize(
+                x0, avx512::load(tw0), avx512::load(&tw0[avx512::cntd]));
+            avx512::store(&dst[ld_dst * (j + jj + 0) + i + ii], x0);
+            x1 = modmul_type::multiply_normalize(
+                x1, avx512::load(tw1), avx512::load(&tw1[avx512::cntd]));
+            avx512::store(&dst[ld_dst * (j + jj + 1) + i + ii], x1);
+            x2 = modmul_type::multiply_normalize(
+                x2, avx512::load(tw2), avx512::load(&tw2[avx512::cntd]));
+            avx512::store(&dst[ld_dst * (j + jj + 2) + i + ii], x2);
+            x3 = modmul_type::multiply_normalize(
+                x3, avx512::load(tw3), avx512::load(&tw3[avx512::cntd]));
+            avx512::store(&dst[ld_dst * (j + jj + 3) + i + ii], x3);
+            x4 = modmul_type::multiply_normalize(
+                x4, avx512::load(tw4), avx512::load(&tw4[avx512::cntd]));
+            avx512::store(&dst[ld_dst * (j + jj + 4) + i + ii], x4);
+            x5 = modmul_type::multiply_normalize(
+                x5, avx512::load(tw5), avx512::load(&tw5[avx512::cntd]));
+            avx512::store(&dst[ld_dst * (j + jj + 5) + i + ii], x5);
+            x6 = modmul_type::multiply_normalize(
+                x6, avx512::load(tw6), avx512::load(&tw6[avx512::cntd]));
+            avx512::store(&dst[ld_dst * (j + jj + 6) + i + ii], x6);
+            x7 = modmul_type::multiply_normalize(
+                x7, avx512::load(tw7), avx512::load(&tw7[avx512::cntd]));
             avx512::store(&dst[ld_dst * (j + jj + 7) + i + ii], x7);
           }
         }

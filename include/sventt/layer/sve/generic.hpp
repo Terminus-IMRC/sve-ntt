@@ -27,7 +27,8 @@ namespace sventt {
 template <class modmul_type_, std::uint64_t m, class inner_kernel_type_,
           std::uint64_t buffer_padding_elements,
           std::uint64_t twiddle_unroll_count, class transposition_type,
-          bool transpose_in_place = false, std::uint64_t inverse_factor = 1>
+          bool transpose_in_place = false, std::uint64_t inverse_factor = 1,
+          bool fuse_twiddle = false>
 class GenericSVELayer {
 
 public:
@@ -149,6 +150,7 @@ public:
   static_assert(m % inner_kernel_type::get_m() == 0);
   static_assert(!transpose_in_place ||
                 m / inner_kernel_type::get_m() == inner_kernel_type::get_m());
+  static_assert(!fuse_twiddle || !transpose_in_place);
 
   static constexpr std::uint64_t get_m(void) { return m; }
 
@@ -306,11 +308,44 @@ public:
 
   static void compute_forward(std::uint64_t *const dst,
                               const std::uint64_t *const src,
-                              const std::byte *&aux) {
+                              const std::byte *&aux_arg) {
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
-    buffer_type buffer;
-    compute_forward_without_twiddle(dst, src, aux, buffer);
-    twiddle_rows_forward(dst, aux, 0, inner_m, m / inner_m);
+    constexpr std::uint64_t num_columns{m / inner_m};
+    if constexpr (fuse_twiddle) {
+      const std::uint64_t aux_size{
+          pointer_utility::get_and_advance<std::uint64_t>(aux_arg)};
+      const std::byte *const aux{aux_arg};
+      aux_arg += aux_size;
+
+      const std::uint64_t *const twiddles{
+          reinterpret_cast<const std::uint64_t *>(aux_arg) - 2 * m};
+
+      buffer_type buffer;
+      std::uint64_t *const buffer_data{buffer.get().data()};
+
+#pragma omp parallel
+      {
+        transposition_type::transpose(buffer_data, src, inner_m, num_columns,
+                                      inner_m + buffer_padding_elements,
+                                      num_columns);
+
+        const std::byte *const aux_orig{aux};
+#pragma omp for
+        for (std::uint64_t i = 0; i < num_columns; ++i) {
+          const std::byte *aux_local{aux_orig};
+          inner_kernel_type::compute_forward(
+              &buffer_data[(inner_m + buffer_padding_elements) * i], aux_local);
+        }
+
+        transposition_type::template transpose_twiddle_after<modmul_type>(
+            dst, buffer_data, num_columns, inner_m, num_columns,
+            inner_m + buffer_padding_elements, twiddles, 2 * num_columns, 0);
+      }
+    } else {
+      buffer_type buffer;
+      compute_forward_without_twiddle(dst, src, aux_arg, buffer);
+      twiddle_rows_forward(dst, aux_arg, 0, inner_m, num_columns);
+    }
   }
 
   static void compute_forward(std::uint64_t *const dst, const std::byte *&aux) {
@@ -419,11 +454,46 @@ public:
 
   static void compute_inverse(std::uint64_t *const dst,
                               const std::uint64_t *const src,
-                              const std::byte *&aux) {
+                              const std::byte *&aux_arg) {
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
-    buffer_type buffer;
-    twiddle_rows_inverse(dst, src, aux, 0, inner_m, m / inner_m, m / inner_m);
-    compute_inverse_without_twiddle(dst, aux, buffer);
+    constexpr std::uint64_t num_columns{m / inner_m};
+    if constexpr (fuse_twiddle) {
+      const std::uint64_t *const twiddles{
+          reinterpret_cast<const std::uint64_t *>(aux_arg)};
+      aux_arg += sizeof(std::uint64_t) * 2 * m;
+      const std::uint64_t aux_size{
+          pointer_utility::get_and_advance<std::uint64_t>(aux_arg)};
+      const std::byte *const aux{aux_arg};
+      aux_arg += aux_size;
+
+      buffer_type buffer;
+      std::uint64_t *const buffer_data{buffer.get().data()};
+
+#pragma omp parallel
+      {
+        transposition_type::template transpose_twiddle_before<modmul_type>(
+            buffer_data, src, inner_m, num_columns,
+            inner_m + buffer_padding_elements, num_columns, twiddles,
+            2 * num_columns, 0);
+
+        const std::byte *const aux_orig{aux};
+#pragma omp for
+        for (std::uint64_t i = 0; i < num_columns; ++i) {
+          const std::byte *aux_local{aux_orig};
+          inner_kernel_type::compute_inverse(
+              &buffer_data[(inner_m + buffer_padding_elements) * i], aux_local);
+        }
+
+        transposition_type::transpose(dst, buffer_data, num_columns, inner_m,
+                                      num_columns,
+                                      inner_m + buffer_padding_elements);
+      }
+    } else {
+      buffer_type buffer;
+      twiddle_rows_inverse(dst, src, aux_arg, 0, inner_m, num_columns,
+                           num_columns);
+      compute_inverse_without_twiddle(dst, aux_arg, buffer);
+    }
   }
 
   static void compute_inverse(std::uint64_t *const dst, const std::byte *&aux) {
