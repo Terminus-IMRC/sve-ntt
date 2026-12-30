@@ -190,6 +190,11 @@ if(SVENTT_AVX512IFMA_BUILD)
   target_link_libraries(test-modmul-avx512-ifma ${SVENTT_LINK_LIBRARIES}
                         GTest::gtest_main)
   add_test(NAME test-modmul-avx512-ifma COMMAND test-modmul-avx512-ifma)
+
+  add_executable(bench-modmul-avx512-ifma bench-modmul-avx512-ifma.cpp)
+  target_compile_options(bench-modmul-avx512-ifma PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(bench-modmul-avx512-ifma ${SVENTT_LINK_LIBRARIES}
+                        benchmark::benchmark)
 endif()
 
 set(ntt_test_list
