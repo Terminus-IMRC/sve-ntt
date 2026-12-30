@@ -18,10 +18,10 @@
 
 namespace {
 
-constexpr std::uint64_t modulus_48{UINT64_C(0x0000'ffff'ffff'c001)};
-constexpr std::uint64_t modulus_52{UINT64_C(0x000f'ffff'ffff'f001)};
-using modulus_48_type = sventt::Modulus<modulus_48, 5>;
-using modulus_52_type = sventt::Modulus<modulus_52, 19>;
+constexpr std::uint64_t modulus_48{UINT64_C(0x0000'ffff'bc50'0001)};
+constexpr std::uint64_t modulus_52{UINT64_C(0x000f'ffff'f790'0001)};
+using modulus_48_type = sventt::Modulus<modulus_48, 3>;
+using modulus_52_type = sventt::Modulus<modulus_52, 3>;
 
 template <std::uint64_t m>
 inline constexpr std::size_t log4m{std::countr_zero(m) / 2};
