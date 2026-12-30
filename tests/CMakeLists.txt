@@ -165,6 +165,8 @@ if(SVENTT_SVE_BUILD)
     iterative-sve-radix2-two10
     iterative-sve-radix4-two12
     iterative-sve-radix8-two12
+    iterative-sve-extended-harvey-radix4-two12
+    iterative-sve-extended-harvey-radix8-two12
     recursive-sve-radix248-two13
     recursive-sve-fourstep-two13)
 endif()
@@ -175,6 +177,8 @@ if(SVENTT_ASIMD_BUILD)
     iterative-asimd-radix2-two10
     iterative-asimd-radix4-two12
     iterative-asimd-radix8-two12
+    iterative-asimd-extended-harvey-radix4-two12
+    iterative-asimd-extended-harvey-radix8-two12
     recursive-asimd-radix248-two13
     recursive-asimd-fourstep-two13
     recursive-asimd-blocked-two13)
@@ -210,6 +214,8 @@ if(SVENTT_AVX512_BUILD)
     iterative-avx512-radix2-two10
     iterative-avx512-radix4-two12
     iterative-avx512-radix8-two12
+    iterative-avx512-extended-harvey-radix4-two12
+    iterative-avx512-extended-harvey-radix8-two12
     recursive-avx512-radix248-two13
     recursive-avx512-fourstep-two13
     recursive-avx512-blocked-two13)
