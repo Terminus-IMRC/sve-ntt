@@ -70,6 +70,13 @@ void verify_modmul(const std::uint64_t N, const std::uint64_t seed) {
       EXPECT_EQ(modmul_type::from_montgomery(a_rep), a);
       EXPECT_EQ(lanes(modmul_type::from_montgomery(va)), broadcast(a));
     }
+    const uint64x2_t va_normal{sventt::asimd::set1(a)};
+    const uint64x2_t va_montgomery{modmul_type::to_montgomery(va_normal)};
+    EXPECT_EQ(lanes(va_montgomery), broadcast(a_rep));
+    const auto round_trip_va{
+        lanes(modmul_type::from_montgomery(va_montgomery))};
+    EXPECT_EQ(round_trip_va[0] % N, a);
+    EXPECT_EQ(round_trip_va[1] % N, a);
     const uint64x2_t vwp{modmul_type::precompute(vw)};
     const uint64x2_t vw1p{modmul_type::precompute(vw1)};
     EXPECT_EQ(lanes(vwp), broadcast(modmul_type::precompute(w_rep)));

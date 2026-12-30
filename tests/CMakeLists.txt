@@ -109,6 +109,10 @@ add_executable(bench-lazy-ntt bench-lazy-ntt.cpp)
 target_compile_options(bench-lazy-ntt PRIVATE ${SVENTT_CXX_FLAGS})
 target_link_libraries(bench-lazy-ntt ${SVENTT_LINK_LIBRARIES})
 
+add_executable(bench-inverse-fusion bench-inverse-fusion.cpp)
+target_compile_options(bench-inverse-fusion PRIVATE ${SVENTT_CXX_FLAGS})
+target_link_libraries(bench-inverse-fusion ${SVENTT_LINK_LIBRARIES})
+
 if(SVENTT_AVX2_BUILD)
   add_executable(test-modmul-avx2 test-modmul-avx2.cpp)
   target_compile_options(test-modmul-avx2 PRIVATE ${SVENTT_CXX_FLAGS})
