@@ -40,6 +40,8 @@ using Row64AVX2 = sventt::IterativeNTT<
     sventt::RadixEightAVX2Layer<modmul_type, UINT64_C(64), UINT64_C(8)>>;
 #endif
 
+#endif
+
 template <std::uint64_t M>
 using ScalarInnerColumn128 =
     sventt::IterativeNTT<modulus_type, UINT64_C(128),

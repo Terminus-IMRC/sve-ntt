@@ -26,11 +26,11 @@ using inner_row_kernel_type = sventt::IterativeNTT<
     sventt::RadixEightSVELayer<modmul_type, std::uint64_t{1} << 6,
                                std::uint64_t{1} << 3>>;
 
-using kernel_type =
-    sventt::RecursiveNTT<modulus_type, m,
-                         sventt::BlockedGenericSVELayer<
-                             modmul_type, m, inner_column_kernel_type, 8, 2, 64,
-                             sventt::TransposeSVEInRegister<8, 64>, 1, true>,
-                         inner_row_kernel_type, false>;
+using kernel_type = sventt::RecursiveNTT<
+    modulus_type, m,
+    sventt::BlockedGenericSVELayer<modmul_type, m, inner_column_kernel_type, 8,
+                                   2, 64, sventt::TransposeSVEInRegister<8, 64>,
+                                   1, true, sventt::TwiddleTableMode::full>,
+    inner_row_kernel_type, false>;
 
 const std::string name{"recursive, SVE, blocked four-step, fused twiddle"};

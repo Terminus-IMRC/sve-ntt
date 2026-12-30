@@ -16,7 +16,8 @@
 namespace sventt {
 
 template <class modmul_type_, std::uint64_t m, std::uint64_t n,
-          std::uint64_t inverse_factor = 1, bool store_precomputation = true>
+          std::uint64_t inverse_factor = 1, bool store_precomputation = true,
+          bool store_multiplier = true>
 class RadixFourAVX512Layer {
   static constexpr std::uint64_t cntd{avx512::cntd};
 
@@ -54,6 +55,7 @@ public:
   static_assert(inverse_factor == 1 || n == get_radix(),
                 "Multiplying by inverse factor in intermediate layer is not "
                 "supported");
+  static_assert(store_precomputation || store_multiplier);
 
   template <class vector_type> static void prepare_forward(vector_type &aux) {
     const auto precompute{[&](const std::uint64_t num_elements,
@@ -62,7 +64,9 @@ public:
       std::vector<std::uint64_t> v;
       for (std::uint64_t i{}; i < num_elements; ++i) {
         v.push_back(modmul_type::to_montgomery(omega));
-        aux.push_back(v.back());
+        if (store_multiplier || !store_precomputation || num_elements != cntd) {
+          aux.push_back(v.back());
+        }
         omega = modulus_type::multiply(omega, factor);
       }
       if (precompute_precompute) {
@@ -124,9 +128,15 @@ public:
         [&](__m512i &w, __m512i &wp, const bool do_initialize,
             const __m512i factor, const __m512i factor_precomp) {
           if constexpr (store_precomputation) {
-            w = avx512::load((aux) + cntd * (0));
-            wp = avx512::load((aux) + cntd * (1));
-            aux += cntd * 2;
+            if constexpr (store_multiplier) {
+              w = avx512::load((aux) + cntd * (0));
+              wp = avx512::load((aux) + cntd * (1));
+              aux += cntd * 2;
+            } else {
+              wp = avx512::load(aux);
+              aux += cntd;
+              w = modmul_type::reconstruct(wp);
+            }
           } else {
             if (do_initialize) {
               w = avx512::load((aux) + cntd * (0));
@@ -331,7 +341,9 @@ public:
       std::vector<std::uint64_t> v;
       for (std::uint64_t i{}; i < num_elements; ++i) {
         v.push_back(modmul_type::to_montgomery(omega));
-        aux.push_back(v.back());
+        if (store_multiplier || !store_precomputation || num_elements != cntd) {
+          aux.push_back(v.back());
+        }
         omega = modulus_type::multiply(omega, factor);
       }
       if (precompute_precompute) {
@@ -402,9 +414,15 @@ public:
         [&](__m512i &w, __m512i &wp, const bool do_initialize,
             const __m512i factor, const __m512i factor_precomp) {
           if constexpr (store_precomputation) {
-            w = avx512::load((aux) + cntd * (0));
-            wp = avx512::load((aux) + cntd * (1));
-            aux += cntd * 2;
+            if constexpr (store_multiplier) {
+              w = avx512::load((aux) + cntd * (0));
+              wp = avx512::load((aux) + cntd * (1));
+              aux += cntd * 2;
+            } else {
+              wp = avx512::load(aux);
+              aux += cntd;
+              w = modmul_type::reconstruct(wp);
+            }
           } else {
             if (do_initialize) {
               w = avx512::load((aux) + cntd * (0));

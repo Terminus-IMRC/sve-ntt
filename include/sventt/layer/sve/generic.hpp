@@ -19,6 +19,7 @@
 #include <omp.h>
 
 #include "sventt/common/sve.hpp"
+#include "sventt/twiddle.hpp"
 #include "sventt/utility.hpp"
 #include "sventt/vector.hpp"
 
@@ -28,7 +29,8 @@ template <class modmul_type_, std::uint64_t m, class inner_kernel_type_,
           std::uint64_t buffer_padding_elements,
           std::uint64_t twiddle_unroll_count, class transposition_type,
           bool transpose_in_place = false, std::uint64_t inverse_factor = 1,
-          bool fuse_twiddle = false>
+          bool fuse_twiddle = false,
+          TwiddleTableMode twiddle_mode = TwiddleTableMode::full>
 class GenericSVELayer {
 
 public:
@@ -37,6 +39,18 @@ public:
   using inner_kernel_type = inner_kernel_type_;
 
 private:
+  static void load_compressed_twiddle(svuint64_t &w, svuint64_t &wp,
+                                      const std::uint64_t *const tw) {
+    const svbool_t ptrue{svptrue_b8()};
+    if constexpr (twiddle_mode == TwiddleTableMode::multiplier_only) {
+      w = svld1(ptrue, tw);
+      wp = modmul_type::precompute(w);
+    } else {
+      wp = svld1(ptrue, tw);
+      w = modmul_type::reconstruct(wp);
+    }
+  }
+
   template <class vector_type>
   static void append_twiddle_table(vector_type &aux,
                                    const std::uint64_t omega_m,
@@ -49,8 +63,9 @@ private:
       const std::uint64_t omega_j{modulus_type::power(
           omega_m, bitreverse(j) >> (65 - std::bit_width(inner_m)))};
       const std::uint64_t omega_j_cntd{modulus_type::power(omega_j, cntd)};
-      const svuint64_t factor{
-          svdup_u64(modmul_type::to_montgomery(omega_j_cntd))};
+      const std::uint64_t factor_scalar{
+          modmul_type::to_montgomery(omega_j_cntd)};
+      const svuint64_t factor{svdup_u64(factor_scalar)};
       const svuint64_t factor_precomp{modmul_type::precompute(factor)};
 
       std::array<std::uint64_t, cntd> initial;
@@ -61,24 +76,49 @@ private:
         omega = modulus_type::multiply(omega, omega_j);
       }
 
+      if constexpr (twiddle_mode == TwiddleTableMode::row_factor) {
+        for (std::uint64_t lane{}; lane < cntd; ++lane) {
+          aux.push_back(initial[lane]);
+        }
+        aux.push_back(factor_scalar);
+        continue;
+      }
+
       svuint64_t w{svld1(ptrue, initial.data())};
       for (std::uint64_t i{}; i < len; i += cntd) {
-        const svuint64_t wp{modmul_type::precompute(w)};
-        std::array<std::uint64_t, cntd> w_values, wp_values;
-        svst1(ptrue, w_values.data(), w);
-        svst1(ptrue, wp_values.data(), wp);
-        for (std::uint64_t lane{}; lane < cntd; ++lane) {
-          aux.push_back(w_values[lane]);
-        }
-        for (std::uint64_t lane{}; lane < cntd; ++lane) {
-          aux.push_back(wp_values[lane]);
+        if constexpr (twiddle_mode == TwiddleTableMode::full) {
+          const svuint64_t wp{modmul_type::precompute(w)};
+          std::array<std::uint64_t, cntd> w_values, wp_values;
+          svst1(ptrue, w_values.data(), w);
+          svst1(ptrue, wp_values.data(), wp);
+          for (std::uint64_t lane{}; lane < cntd; ++lane) {
+            aux.push_back(w_values[lane]);
+          }
+          for (std::uint64_t lane{}; lane < cntd; ++lane) {
+            aux.push_back(wp_values[lane]);
+          }
+        } else if constexpr (twiddle_mode ==
+                             TwiddleTableMode::multiplier_only) {
+          std::array<std::uint64_t, cntd> w_values;
+          svst1(ptrue, w_values.data(), w);
+          for (std::uint64_t lane{}; lane < cntd; ++lane) {
+            aux.push_back(w_values[lane]);
+          }
+        } else {
+          const svuint64_t wp{modmul_type::precompute(w)};
+          std::array<std::uint64_t, cntd> wp_values;
+          svst1(ptrue, wp_values.data(), wp);
+          for (std::uint64_t lane{}; lane < cntd; ++lane) {
+            aux.push_back(wp_values[lane]);
+          }
         }
         w = modmul_type::multiply_normalize(w, factor, factor_precomp);
       }
     }
   }
 
-  static void
+  /* Keep the row loop inlined into the recursive NTT call site. */
+  __attribute__((always_inline)) static void
   twiddle_rows(std::uint64_t *const dst, const std::uint64_t *const src,
                const std::uint64_t *const table, const std::uint64_t j_start,
                const std::uint64_t j_end, const std::uint64_t stride_dst,
@@ -87,61 +127,135 @@ private:
     constexpr std::uint64_t len{m / inner_m};
     const svbool_t ptrue{svptrue_b8()};
 
-    for (std::uint64_t j{j_start}; j < j_end; ++j) {
-      const std::uint64_t *const row{table + j * (2 * len)};
-
-      if constexpr (twiddle_unroll_count == 1) {
+    if constexpr (twiddle_mode == TwiddleTableMode::row_factor) {
+      for (std::uint64_t j{j_start}; j < j_end; ++j) {
+        const std::uint64_t *const row{table + j * (cntd + 1)};
+        svuint64_t w{svld1(ptrue, row)};
+        const svuint64_t step{svdup_u64(row[cntd])};
+        const svuint64_t step_precomp{modmul_type::precompute(step)};
         for (std::uint64_t i{}; i < len; i += cntd) {
-          const svuint64_t w{svld1(ptrue, row + 2 * i)};
-          const svuint64_t wp{svld1(ptrue, row + 2 * i + cntd)};
+          const svuint64_t wp{modmul_type::precompute(w)};
           svuint64_t t{svld1(ptrue, &src[stride_src * j + i])};
 
           t = modmul_type::multiply_normalize(t, w, wp);
 
           svst1(ptrue, &dst[stride_dst * j + i], t);
+          if (i + cntd < len) {
+            w = modmul_type::multiply_normalize(w, step, step_precomp);
+          }
         }
-      } else if constexpr (twiddle_unroll_count == 2) {
-        for (std::uint64_t i{}; i < len; i += cntd * 2) {
-          const svuint64_t w0{svld1(ptrue, row + 2 * i)};
-          const svuint64_t wp0{svld1(ptrue, row + 2 * i + cntd)};
-          const svuint64_t w1{svld1(ptrue, row + 2 * i + 2 * cntd)};
-          const svuint64_t wp1{svld1(ptrue, row + 2 * i + 3 * cntd)};
-          svuint64_t t0{svld1(ptrue, &src[stride_src * j + i])};
-          svuint64_t t1{svld1(ptrue, &src[stride_src * j + i + cntd])};
+      }
+    } else if constexpr (twiddle_mode == TwiddleTableMode::full) {
+      for (std::uint64_t j{j_start}; j < j_end; ++j) {
+        const std::uint64_t *const row{table + j * (2 * len)};
 
-          t0 = modmul_type::multiply_normalize(t0, w0, wp0);
-          t1 = modmul_type::multiply_normalize(t1, w1, wp1);
+        if constexpr (twiddle_unroll_count == 1) {
+          for (std::uint64_t i{}; i < len; i += cntd) {
+            const svuint64_t w{svld1(ptrue, &row[2 * i])};
+            const svuint64_t wp{svld1(ptrue, &row[2 * i + cntd])};
+            svuint64_t t{svld1(ptrue, &src[stride_src * j + i])};
 
-          svst1(ptrue, &dst[stride_dst * j + i], t0);
-          svst1(ptrue, &dst[stride_dst * j + i + cntd], t1);
+            t = modmul_type::multiply_normalize(t, w, wp);
+
+            svst1(ptrue, &dst[stride_dst * j + i], t);
+          }
+        } else if constexpr (twiddle_unroll_count == 2) {
+          for (std::uint64_t i{}; i < len; i += cntd * 2) {
+            const svuint64_t w0{svld1(ptrue, &row[2 * i])};
+            const svuint64_t wp0{svld1(ptrue, &row[2 * i + cntd])};
+            const svuint64_t w1{svld1(ptrue, &row[2 * i + 2 * cntd])};
+            const svuint64_t wp1{svld1(ptrue, &row[2 * i + 3 * cntd])};
+            svuint64_t t0{svld1(ptrue, &src[stride_src * j + i])};
+            svuint64_t t1{svld1(ptrue, &src[stride_src * j + i + cntd])};
+
+            t0 = modmul_type::multiply_normalize(t0, w0, wp0);
+            t1 = modmul_type::multiply_normalize(t1, w1, wp1);
+
+            svst1(ptrue, &dst[stride_dst * j + i], t0);
+            svst1(ptrue, &dst[stride_dst * j + i + cntd], t1);
+          }
+        } else if constexpr (twiddle_unroll_count == 4) {
+          for (std::uint64_t i{}; i < len; i += cntd * 4) {
+            const svuint64_t w0{svld1(ptrue, &row[2 * i])};
+            const svuint64_t wp0{svld1(ptrue, &row[2 * i + cntd])};
+            const svuint64_t w1{svld1(ptrue, &row[2 * i + 2 * cntd])};
+            const svuint64_t wp1{svld1(ptrue, &row[2 * i + 3 * cntd])};
+            const svuint64_t w2{svld1(ptrue, &row[2 * i + 4 * cntd])};
+            const svuint64_t wp2{svld1(ptrue, &row[2 * i + 5 * cntd])};
+            const svuint64_t w3{svld1(ptrue, &row[2 * i + 6 * cntd])};
+            const svuint64_t wp3{svld1(ptrue, &row[2 * i + 7 * cntd])};
+            svuint64_t t0{svld1(ptrue, &src[stride_src * j + i])};
+            svuint64_t t1{svld1(ptrue, &src[stride_src * j + i + cntd])};
+            svuint64_t t2{svld1(ptrue, &src[stride_src * j + i + cntd * 2])};
+            svuint64_t t3{svld1(ptrue, &src[stride_src * j + i + cntd * 3])};
+
+            t0 = modmul_type::multiply_normalize(t0, w0, wp0);
+            t1 = modmul_type::multiply_normalize(t1, w1, wp1);
+            t2 = modmul_type::multiply_normalize(t2, w2, wp2);
+            t3 = modmul_type::multiply_normalize(t3, w3, wp3);
+
+            svst1(ptrue, &dst[stride_dst * j + i], t0);
+            svst1(ptrue, &dst[stride_dst * j + i + cntd], t1);
+            svst1(ptrue, &dst[stride_dst * j + i + cntd * 2], t2);
+            svst1(ptrue, &dst[stride_dst * j + i + cntd * 3], t3);
+          }
+        } else {
+          throw std::invalid_argument{"Unsupported twiddle unroll count"};
         }
-      } else if constexpr (twiddle_unroll_count == 4) {
-        for (std::uint64_t i{}; i < len; i += cntd * 4) {
-          const svuint64_t w0{svld1(ptrue, row + 2 * i)};
-          const svuint64_t wp0{svld1(ptrue, row + 2 * i + cntd)};
-          const svuint64_t w1{svld1(ptrue, row + 2 * i + 2 * cntd)};
-          const svuint64_t wp1{svld1(ptrue, row + 2 * i + 3 * cntd)};
-          const svuint64_t w2{svld1(ptrue, row + 2 * i + 4 * cntd)};
-          const svuint64_t wp2{svld1(ptrue, row + 2 * i + 5 * cntd)};
-          const svuint64_t w3{svld1(ptrue, row + 2 * i + 6 * cntd)};
-          const svuint64_t wp3{svld1(ptrue, row + 2 * i + 7 * cntd)};
-          svuint64_t t0{svld1(ptrue, &src[stride_src * j + i])};
-          svuint64_t t1{svld1(ptrue, &src[stride_src * j + i + cntd])};
-          svuint64_t t2{svld1(ptrue, &src[stride_src * j + i + cntd * 2])};
-          svuint64_t t3{svld1(ptrue, &src[stride_src * j + i + cntd * 3])};
+      }
+    } else {
+      for (std::uint64_t j{j_start}; j < j_end; ++j) {
+        const std::uint64_t *const row{table + j * len};
 
-          t0 = modmul_type::multiply_normalize(t0, w0, wp0);
-          t1 = modmul_type::multiply_normalize(t1, w1, wp1);
-          t2 = modmul_type::multiply_normalize(t2, w2, wp2);
-          t3 = modmul_type::multiply_normalize(t3, w3, wp3);
+        if constexpr (twiddle_unroll_count == 1) {
+          for (std::uint64_t i{}; i < len; i += cntd) {
+            svuint64_t w, wp;
+            load_compressed_twiddle(w, wp, &row[i]);
+            svuint64_t t{svld1(ptrue, &src[stride_src * j + i])};
 
-          svst1(ptrue, &dst[stride_dst * j + i], t0);
-          svst1(ptrue, &dst[stride_dst * j + i + cntd], t1);
-          svst1(ptrue, &dst[stride_dst * j + i + cntd * 2], t2);
-          svst1(ptrue, &dst[stride_dst * j + i + cntd * 3], t3);
+            t = modmul_type::multiply_normalize(t, w, wp);
+
+            svst1(ptrue, &dst[stride_dst * j + i], t);
+          }
+        } else if constexpr (twiddle_unroll_count == 2) {
+          for (std::uint64_t i{}; i < len; i += cntd * 2) {
+            svuint64_t w0, wp0, w1, wp1;
+            load_compressed_twiddle(w0, wp0, &row[i]);
+            load_compressed_twiddle(w1, wp1, &row[i + cntd]);
+            svuint64_t t0{svld1(ptrue, &src[stride_src * j + i])};
+            svuint64_t t1{svld1(ptrue, &src[stride_src * j + i + cntd])};
+
+            t0 = modmul_type::multiply_normalize(t0, w0, wp0);
+            t1 = modmul_type::multiply_normalize(t1, w1, wp1);
+
+            svst1(ptrue, &dst[stride_dst * j + i], t0);
+            svst1(ptrue, &dst[stride_dst * j + i + cntd], t1);
+          }
+        } else if constexpr (twiddle_unroll_count == 4) {
+          for (std::uint64_t i{}; i < len; i += cntd * 4) {
+            svuint64_t w0, wp0, w1, wp1, w2, wp2, w3, wp3;
+            load_compressed_twiddle(w0, wp0, &row[i]);
+            load_compressed_twiddle(w1, wp1, &row[i + cntd]);
+            load_compressed_twiddle(w2, wp2, &row[i + cntd * 2]);
+            load_compressed_twiddle(w3, wp3, &row[i + cntd * 3]);
+            svuint64_t t0{svld1(ptrue, &src[stride_src * j + i])};
+            svuint64_t t1{svld1(ptrue, &src[stride_src * j + i + cntd])};
+            svuint64_t t2{svld1(ptrue, &src[stride_src * j + i + cntd * 2])};
+            svuint64_t t3{svld1(ptrue, &src[stride_src * j + i + cntd * 3])};
+
+            t0 = modmul_type::multiply_normalize(t0, w0, wp0);
+            t1 = modmul_type::multiply_normalize(t1, w1, wp1);
+            t2 = modmul_type::multiply_normalize(t2, w2, wp2);
+            t3 = modmul_type::multiply_normalize(t3, w3, wp3);
+
+            svst1(ptrue, &dst[stride_dst * j + i], t0);
+            svst1(ptrue, &dst[stride_dst * j + i + cntd], t1);
+            svst1(ptrue, &dst[stride_dst * j + i + cntd * 2], t2);
+            svst1(ptrue, &dst[stride_dst * j + i + cntd * 3], t3);
+          }
+        } else {
+          throw std::invalid_argument{"Unsupported twiddle unroll count"};
         }
-      } else {
-        throw std::invalid_argument{"Unsupported twiddle unroll count"};
       }
     }
   }
@@ -151,11 +265,23 @@ public:
   static_assert(!transpose_in_place ||
                 m / inner_kernel_type::get_m() == inner_kernel_type::get_m());
   static_assert(!fuse_twiddle || !transpose_in_place);
+  static_assert(!fuse_twiddle || twiddle_mode == TwiddleTableMode::full);
 
   static constexpr std::uint64_t get_m(void) { return m; }
 
   static constexpr std::uint64_t get_radix(void) {
     return inner_kernel_type::get_m();
+  }
+
+  static constexpr std::uint64_t get_twiddle_words(void) {
+    constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
+    if constexpr (twiddle_mode == TwiddleTableMode::full) {
+      return 2 * m;
+    } else if constexpr (twiddle_mode == TwiddleTableMode::row_factor) {
+      return (cntd + 1) * inner_m;
+    } else {
+      return m;
+    }
   }
 
   class buffer_type {
@@ -294,7 +420,7 @@ public:
                                    const std::uint64_t stride_dst,
                                    const std::uint64_t stride_src) {
     const std::uint64_t *const table{
-        reinterpret_cast<const std::uint64_t *>(aux_arg) - 2 * m};
+        reinterpret_cast<const std::uint64_t *>(aux_arg) - get_twiddle_words()};
     twiddle_rows(dst, src, table, j_start, j_end, stride_dst, stride_src);
   }
 
@@ -401,7 +527,7 @@ public:
                                               buffer_type &buffer_arg) {
     constexpr std::uint64_t inner_m{inner_kernel_type::get_m()};
 
-    aux_arg += 16 * m;
+    aux_arg += 8 * get_twiddle_words();
     const std::byte *aux;
     {
       const std::uint64_t aux_size{

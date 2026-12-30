@@ -28,7 +28,8 @@ using kernel_type =
     sventt::RecursiveNTT<modulus_type, m,
                          sventt::BlockedGenericAVX512Layer<
                              modmul_type, m, inner_column_kernel_type, 8, 2, 64,
-                             sventt::TransposeAVX512InRegister<8, 64>, 1, true>,
+                             sventt::TransposeAVX512InRegister<8, 64>, 1, true,
+                             sventt::TwiddleTableMode::full>,
                          inner_row_kernel_type, false>;
 
 const std::string name{"recursive, AVX-512, blocked four-step, fused twiddle"};

@@ -47,11 +47,17 @@ public:
 
   static std::uint64_t precompute(const std::uint64_t b) noexcept { return b; }
 
+  static std::uint64_t reconstruct(const std::uint64_t bp) noexcept {
+    return bp;
+  }
+
   template <bool do_correction = true>
   static __m512i precompute(const __m512i b) noexcept {
     (void)do_correction;
     return b;
   }
+
+  static __m512i reconstruct(const __m512i bp) noexcept { return bp; }
 
   static __m512i add(const __m512i a, const __m512i b) noexcept {
     return avx512::modular::add<N>(a, b);

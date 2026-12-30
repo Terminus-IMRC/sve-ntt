@@ -75,11 +75,22 @@ public:
     return b * N_inv;
   }
 
+  static std::uint64_t reconstruct(const std::uint64_t bp) {
+    constexpr std::uint64_t N{modulus_type::get_modulus()};
+    return bp * N;
+  }
+
   template <bool do_correction = true>
   static svuint64_t precompute(const svuint64_t b) {
     constexpr std::uint64_t N_inv{modulus_type::get_montgomery_inverse()};
     const svbool_t ptrue{svptrue_b8()};
     return svmul_x(ptrue, b, N_inv);
+  }
+
+  static svuint64_t reconstruct(const svuint64_t bp) {
+    constexpr std::uint64_t N{modulus_type::get_modulus()};
+    const svbool_t ptrue{svptrue_b8()};
+    return svmul_x(ptrue, bp, svdup_u64(N));
   }
 
   static svuint64_t multiply(const svuint64_t a, const svuint64_t b) {

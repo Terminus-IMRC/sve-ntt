@@ -62,11 +62,21 @@ public:
     return b * N_inv;
   }
 
+  static std::uint64_t reconstruct(const std::uint64_t bp) noexcept {
+    constexpr std::uint64_t N{modulus_type::get_modulus()};
+    return bp * N;
+  }
+
   template <bool do_correction = true>
   static __m512i precompute(const __m512i b) noexcept {
     (void)do_correction;
     constexpr std::uint64_t N_inv{modulus_type::get_montgomery_inverse()};
     return avx512::mullo_epu64(b, avx512::set1(N_inv));
+  }
+
+  static __m512i reconstruct(const __m512i bp) noexcept {
+    constexpr std::uint64_t N{modulus_type::get_modulus()};
+    return avx512::mullo_epu64(bp, avx512::set1(N));
   }
 
   static __m512i multiply(const __m512i a, const __m512i b) noexcept {

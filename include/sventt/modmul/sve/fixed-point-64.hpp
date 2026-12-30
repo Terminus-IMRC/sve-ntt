@@ -51,6 +51,22 @@ public:
     return bp;
   }
 
+  static std::uint64_t reconstruct(const std::uint64_t bp) {
+    constexpr std::uint64_t N{modulus_type::get_modulus()};
+    const unsigned __int128 product{static_cast<unsigned __int128>(bp) * N};
+    return static_cast<std::uint64_t>(product >> 64) +
+           (static_cast<std::uint64_t>(product) != 0);
+  }
+
+  static svuint64_t reconstruct(const svuint64_t bp) {
+    constexpr std::uint64_t N{modulus_type::get_modulus()};
+    const svbool_t ptrue{svptrue_b8()};
+    const svuint64_t zero{svdup_u64(0)};
+    const svuint64_t hi{svmulh_x(ptrue, bp, svdup_u64(N))};
+    const svbool_t nonzero{svcmpne(ptrue, bp, zero)};
+    return svadd_x(ptrue, hi, svsel(nonzero, svdup_u64(1), zero));
+  }
+
   template <bool do_correction = true>
   static svuint64_t multiply(const svuint64_t a, const svuint64_t b) {
     return multiply(a, b, precompute<do_correction>(b));

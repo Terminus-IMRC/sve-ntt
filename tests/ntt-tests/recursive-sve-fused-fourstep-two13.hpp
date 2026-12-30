@@ -30,7 +30,7 @@ using kernel_type = sventt::RecursiveNTT<
     modulus_type, m,
     sventt::GenericSVELayer<modmul_type, m, inner_column_kernel_type, 8, 2,
                             sventt::TransposeParallelSVEInRegister<8, 64>,
-                            false, 1, true>,
+                            false, 1, true, sventt::TwiddleTableMode::full>,
     inner_row_kernel_type, false>;
 
 const std::string name{"recursive, SVE, four-step, fused twiddle"};

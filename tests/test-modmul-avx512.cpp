@@ -90,7 +90,7 @@ void verify_modmul(const std::uint64_t N, const std::uint64_t seed) {
       EXPECT_EQ(extract_lanes(modmul_type::to_montgomery(load_lanes(a))),
                 a_rep);
     }
-
+    const std::uint64_t wp{modmul_type::precompute(w_rep[0])};
     const __m512i vwp{modmul_type::precompute(vw)};
     const __m512i vbp{modmul_type::precompute(vb)};
     const __m512i vw1p{modmul_type::precompute(vw1)};
@@ -100,6 +100,14 @@ void verify_modmul(const std::uint64_t N, const std::uint64_t seed) {
       EXPECT_EQ(wp_lanes[lane], modmul_type::precompute(w_rep[lane]));
       EXPECT_EQ(w1p_lanes[lane], modmul_type::precompute(w1_rep[lane]));
     }
+    const lanes_array zero_lanes{};
+    EXPECT_EQ(modmul_type::reconstruct(wp), w_rep[0]);
+    EXPECT_EQ(extract_lanes(modmul_type::reconstruct(vwp)), w_rep);
+    EXPECT_EQ(modmul_type::reconstruct(modmul_type::precompute(UINT64_C(0))),
+              UINT64_C(0));
+    EXPECT_EQ(extract_lanes(modmul_type::reconstruct(
+                  modmul_type::precompute(sventt::avx512::set1(UINT64_C(0))))),
+              zero_lanes);
 
     const auto check_lanes = [&](const __m512i actual,
                                  const lanes_array &expected,
