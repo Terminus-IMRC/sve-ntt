@@ -16,22 +16,12 @@ function(sventt_check_source var source)
       PARENT_SCOPE)
 endfunction()
 
-sventt_check_source(SVENTT_AVX2_BUILD "static_assert(__AVX2__);")
-sventt_check_source(SVENTT_AVX512_BUILD "static_assert(__AVX512F__);")
-sventt_check_source(SVENTT_AVX512IFMA_BUILD "static_assert(__AVX512IFMA__);")
-sventt_check_source(SVENTT_ASIMD_BUILD "static_assert(__ARM_NEON);")
 sventt_check_source(SVENTT_HAS_SVE "static_assert(__ARM_FEATURE_SVE);")
 sventt_check_source(
-  SVENTT_SVE_BUILD
+  SVENTT_SVE_FIXED_VECTOR_LENGTH
   "static_assert(__ARM_FEATURE_SVE && __ARM_FEATURE_SVE_BITS != 0);")
 
-message(STATUS "SVENTT_AVX2_BUILD: ${SVENTT_AVX2_BUILD}")
-message(STATUS "SVENTT_AVX512_BUILD: ${SVENTT_AVX512_BUILD}")
-message(STATUS "SVENTT_AVX512IFMA_BUILD: ${SVENTT_AVX512IFMA_BUILD}")
-message(STATUS "SVENTT_ASIMD_BUILD: ${SVENTT_ASIMD_BUILD}")
-message(STATUS "SVENTT_SVE_BUILD: ${SVENTT_SVE_BUILD}")
-
-if(SVENTT_HAS_SVE AND NOT SVENTT_SVE_BUILD)
+if(SVENTT_HAS_SVE AND NOT SVENTT_SVE_FIXED_VECTOR_LENGTH)
   message(
     WARNING "SVE backend is disabled because the vector length is not fixed at "
             "compile time")

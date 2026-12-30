@@ -15,6 +15,11 @@ set(SVENTT_LINK_LIBRARIES Boost::boost -fopenmp)
 
 include_directories(../include .)
 
+sventt_check_source(SVENTT_AVX2_BUILD "static_assert(__AVX2__);")
+sventt_check_source(SVENTT_AVX512_BUILD "static_assert(__AVX512F__);")
+sventt_check_source(SVENTT_AVX512IFMA_BUILD "static_assert(__AVX512IFMA__);")
+sventt_check_source(SVENTT_ASIMD_BUILD "static_assert(__ARM_NEON);")
+
 add_executable(test-ntt-reference test-ntt-reference.cpp)
 target_compile_options(test-ntt-reference PRIVATE -fopenmp)
 target_link_libraries(test-ntt-reference Boost::boost GTest::gtest_main)
@@ -74,7 +79,7 @@ target_compile_options(test-extended-harvey PRIVATE -fopenmp)
 target_link_libraries(test-extended-harvey Boost::boost GTest::gtest_main)
 gtest_discover_tests(test-extended-harvey)
 
-if(SVENTT_SVE_BUILD)
+if(SVENTT_SVE_FIXED_VECTOR_LENGTH)
   add_executable(test-modmul-sve test-modmul-sve.cpp)
   target_compile_options(test-modmul-sve PRIVATE ${SVENTT_CXX_FLAGS})
   target_link_libraries(test-modmul-sve ${SVENTT_LINK_LIBRARIES}
@@ -128,7 +133,7 @@ if(SVENTT_ASIMD_BUILD)
   target_link_libraries(bench-twiddle-asimd ${SVENTT_LINK_LIBRARIES})
 endif()
 
-if(SVENTT_SVE_BUILD)
+if(SVENTT_SVE_FIXED_VECTOR_LENGTH)
   add_executable(bench-twiddle-sve bench-twiddle.cpp)
   target_compile_definitions(bench-twiddle-sve PRIVATE BENCH_TWIDDLE_SVE)
   target_compile_options(bench-twiddle-sve PRIVATE ${SVENTT_CXX_FLAGS})
@@ -238,7 +243,7 @@ set(ntt_test_list
     recursive-scalar-fused-fourstep-two13
     recursive-scalar-fourstep-nonfriendly-two12
     recursive-scalar-fused-fourstep-nonfriendly-two12)
-if(SVENTT_SVE_BUILD)
+if(SVENTT_SVE_FIXED_VECTOR_LENGTH)
   list(
     APPEND
     ntt_test_list
