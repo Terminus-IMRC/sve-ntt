@@ -181,6 +181,28 @@ inline void compress56_pass(std::byte *const dst, const std::uint64_t count,
   }
 }
 
+inline void compress56_nt_pass(std::byte *const dst, const std::uint64_t count,
+                               __m512i x) noexcept {
+  constexpr std::uint64_t stride{sventt::Packing56AVX512::bytes_per_block};
+  const __m512i step{_mm512_set1_epi64(1)};
+  const std::uint64_t blocks{count / sventt::Packing56AVX512::values_per_block};
+  for (std::uint64_t block{}; block < blocks; ++block) {
+    __m512i values[8];
+    for (std::uint64_t i{}; i < 8; ++i) {
+      values[i] = x;
+      x = _mm512_add_epi64(x, step);
+    }
+    __m512i packed[7];
+    sventt::Packing56AVX512::pack_block_vectors(packed, values);
+    for (std::uint64_t i{}; i < 7; ++i) {
+      _mm512_stream_si512(
+          reinterpret_cast<__m512i *>(&dst[block * stride + i * 64]),
+          packed[i]);
+    }
+  }
+  _mm_sfence();
+}
+
 inline void compress48_pass(std::byte *const dst, const std::uint64_t count,
                             __m512i x) noexcept {
   constexpr std::uint64_t stride{sventt::Packing48AVX512::bytes_per_block};
@@ -198,6 +220,28 @@ inline void compress48_pass(std::byte *const dst, const std::uint64_t count,
       _mm512_storeu_si512(&dst[block * stride + i * 64], packed[i]);
     }
   }
+}
+
+inline void compress48_nt_pass(std::byte *const dst, const std::uint64_t count,
+                               __m512i x) noexcept {
+  constexpr std::uint64_t stride{sventt::Packing48AVX512::bytes_per_block};
+  const __m512i step{_mm512_set1_epi64(1)};
+  const std::uint64_t blocks{count / sventt::Packing48AVX512::values_per_block};
+  for (std::uint64_t block{}; block < blocks; ++block) {
+    __m512i values[4];
+    for (std::uint64_t i{}; i < 4; ++i) {
+      values[i] = x;
+      x = _mm512_add_epi64(x, step);
+    }
+    __m512i packed[3];
+    sventt::Packing48AVX512::pack_block_vectors(packed, values);
+    for (std::uint64_t i{}; i < 3; ++i) {
+      _mm512_stream_si512(
+          reinterpret_cast<__m512i *>(&dst[block * stride + i * 64]),
+          packed[i]);
+    }
+  }
+  _mm_sfence();
 }
 
 void consume_vector(const __m512i x) {
@@ -303,6 +347,16 @@ void run_size(const std::uint64_t log2, const std::uint64_t count,
   }
   {
     const auto pass{[&] {
+      compress56_nt_pass(buffer.data(), count, initial);
+      asm volatile("" ::: "memory");
+    }};
+    const measurement result{
+        measure(pass, count, 7, target_bytes, repetitions)};
+    sink = std::to_integer<std::uint64_t>(buffer.data()[0]);
+    report(log2, count, "compress56_nt", 7, result);
+  }
+  {
+    const auto pass{[&] {
       compress48_pass(buffer.data(), count, initial);
       asm volatile("" ::: "memory");
     }};
@@ -310,6 +364,16 @@ void run_size(const std::uint64_t log2, const std::uint64_t count,
         measure(pass, count, 6, target_bytes, repetitions)};
     sink = std::to_integer<std::uint64_t>(buffer.data()[0]);
     report(log2, count, "compress48", 6, result);
+  }
+  {
+    const auto pass{[&] {
+      compress48_nt_pass(buffer.data(), count, initial);
+      asm volatile("" ::: "memory");
+    }};
+    const measurement result{
+        measure(pass, count, 6, target_bytes, repetitions)};
+    sink = std::to_integer<std::uint64_t>(buffer.data()[0]);
+    report(log2, count, "compress48_nt", 6, result);
   }
 }
 
