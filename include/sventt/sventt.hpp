@@ -149,4 +149,16 @@
 
 #endif
 
+#if defined(__AVX512IFMA__) && defined(__AVX512DQ__)
+
+#include "sventt/common/avx512-ifma.hpp"
+
+#include "sventt/modmul/avx512/extended-harvey-64-ifma.hpp"
+#include "sventt/modmul/avx512/fixed-point-64-ifma.hpp"
+#include "sventt/modmul/avx512/lazy-fixed-point-64-ifma.hpp"
+#include "sventt/modmul/avx512/lazy-p-adic-64-ifma.hpp"
+#include "sventt/modmul/avx512/p-adic-64-ifma.hpp"
+
+#endif
+
 #endif /* SVENTT_HPP_INCLUDED */
