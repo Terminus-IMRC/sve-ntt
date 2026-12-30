@@ -151,7 +151,10 @@ if(SVENTT_SVE_BUILD)
     iterative-sve-radix4-two12
     iterative-sve-radix8-two12
     recursive-sve-radix248-two13
-    recursive-sve-fourstep-two13)
+    recursive-sve-fourstep-two13
+    recursive-sve-fused-fourstep-two13
+    recursive-sve-blocked-two13
+    recursive-sve-fused-blocked-two13)
 endif()
 if(SVENTT_ASIMD_BUILD)
   list(
@@ -162,7 +165,9 @@ if(SVENTT_ASIMD_BUILD)
     iterative-asimd-radix8-two12
     recursive-asimd-radix248-two13
     recursive-asimd-fourstep-two13
-    recursive-asimd-blocked-two13)
+    recursive-asimd-blocked-two13
+    recursive-asimd-fused-fourstep-two13
+    recursive-asimd-fused-blocked-two13)
 endif()
 if(SVENTT_AVX2_BUILD)
   list(
@@ -197,7 +202,9 @@ if(SVENTT_AVX512_BUILD)
     iterative-avx512-radix8-two12
     recursive-avx512-radix248-two13
     recursive-avx512-fourstep-two13
-    recursive-avx512-blocked-two13)
+    recursive-avx512-blocked-two13
+    recursive-avx512-fused-fourstep-two13
+    recursive-avx512-fused-blocked-two13)
 endif()
 foreach(ntt_test IN LISTS ntt_test_list)
   add_executable(test-ntt-${ntt_test} bench-ntt.cpp)
