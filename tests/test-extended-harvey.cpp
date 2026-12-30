@@ -156,6 +156,105 @@ template <class modmul_type> void verify_avx2_modmul(const std::uint64_t seed) {
 
 #endif
 
+template <class modmul_type, class make_fn, class get_fn>
+void verify_packed_modmul(const std::uint64_t seed,
+                          const std::uint64_t num_lanes, make_fn make,
+                          get_fn get) {
+  using modulus_type = typename modmul_type::modulus_type;
+  constexpr std::uint64_t N{modulus_type::get_modulus()};
+  constexpr std::uint64_t two_N{N * 2};
+
+  std::mt19937_64 rng{seed};
+  constexpr std::array<std::uint64_t, 8> boundaries{0,     1, 2,     N - 2,
+                                                    N - 1, N, N + 1, two_N - 1};
+
+  for (std::uint64_t i{}; i < 500; ++i) {
+    std::array<std::uint64_t, 8> t1{}, t2{}, w1{}, w2{};
+    for (std::uint64_t lane{}; lane < num_lanes; ++lane) {
+      if (i < boundaries.size()) {
+        const std::uint64_t index{(i + lane) % boundaries.size()};
+        t1[lane] = boundaries[index];
+        t2[lane] = boundaries[boundaries.size() - 1 - index];
+        w1[lane] = boundaries[index] % N;
+        w2[lane] = boundaries[boundaries.size() - 1 - index] % N;
+      } else {
+        t1[lane] = rng() % two_N;
+        t2[lane] = rng() % two_N;
+        w1[lane] = rng() % N;
+        w2[lane] = rng() % N;
+      }
+    }
+
+    const auto vt1{make(t1)};
+    const auto vt2{make(t2)};
+    const auto vw1{make(w1)};
+    const auto vw2{make(w2)};
+    const auto vwp1{modmul_type::precompute(vw1)};
+    const auto vwp2{modmul_type::precompute(vw2)};
+
+    const auto wp1{get(vwp1)};
+    const auto wp2{get(vwp2)};
+    for (std::uint64_t lane{}; lane < num_lanes; ++lane) {
+      ASSERT_EQ(wp1[lane], precompute_reference(w1[lane], N));
+      ASSERT_EQ(wp2[lane], precompute_reference(w2[lane], N));
+    }
+
+    const auto p1{get(modmul_type::multiply(vt1, vw1, vwp1))};
+    const auto p12{
+        get(modmul_type::multiply_extended(vt1, vt2, vw1, vwp1, vw2, vwp2))};
+    const auto sum{get(modmul_type::add_mod_2N(vt1, vt2))};
+    const auto difference{get(modmul_type::subtract_mod_2N(vt1, vt2))};
+    const auto reduced{get(modmul_type::reduce_mod_N(vt1))};
+
+    for (std::uint64_t lane{}; lane < num_lanes; ++lane) {
+      EXPECT_LT(p1[lane], two_N);
+      EXPECT_EQ(p1[lane] % N, mul_mod(w1[lane], t1[lane], N));
+
+      EXPECT_LT(p12[lane], two_N);
+      EXPECT_EQ(p12[lane] % N, (mul_mod(w1[lane], t1[lane], N) +
+                                mul_mod(w2[lane], t2[lane], N)) %
+                                   N);
+
+      EXPECT_LT(sum[lane], two_N);
+      EXPECT_EQ(sum[lane] % N, (t1[lane] % N + t2[lane] % N) % N);
+
+      EXPECT_LT(difference[lane], two_N);
+      EXPECT_EQ(difference[lane] % N, (t1[lane] % N + N - t2[lane] % N) % N);
+
+      EXPECT_LT(reduced[lane], N);
+      EXPECT_EQ(reduced[lane], t1[lane] % N);
+    }
+  }
+}
+
+template <class modmul_type, class make_fn, class get_fn>
+void verify_packed_exhaustive_small_modulus(make_fn make_splat, get_fn get) {
+  constexpr std::uint64_t N{17};
+  constexpr std::uint64_t two_N{N * 2};
+
+  for (std::uint64_t t1{}; t1 < two_N; ++t1) {
+    for (std::uint64_t t2{}; t2 < two_N; ++t2) {
+      for (std::uint64_t w1{}; w1 < N; ++w1) {
+        for (std::uint64_t w2{}; w2 < N; ++w2) {
+          const auto vt1{make_splat(t1)};
+          const auto vt2{make_splat(t2)};
+          const auto vw1{make_splat(w1)};
+          const auto vw2{make_splat(w2)};
+          const auto vwp1{modmul_type::precompute(vw1)};
+          const auto vwp2{modmul_type::precompute(vw2)};
+          const auto p12{get(
+              modmul_type::multiply_extended(vt1, vt2, vw1, vwp1, vw2, vwp2))};
+          const auto p1{get(modmul_type::multiply(vt1, vw1, vwp1))};
+          ASSERT_LT(p1[0], two_N);
+          ASSERT_EQ(p1[0] % N, mul_mod(w1, t1, N));
+          ASSERT_LT(p12[0], two_N);
+          ASSERT_EQ(p12[0] % N, (mul_mod(w1, t1, N) + mul_mod(w2, t2, N)) % N);
+        }
+      }
+    }
+  }
+}
+
 constexpr std::uint64_t modulus_62{UINT64_C(0x3a00'0000'0000'0001)};
 constexpr std::uint64_t modulus_60{UINT64_C(0x0c40'0000'0000'0001)};
 constexpr std::uint64_t modulus_max62{UINT64_C(0x3fff'ffff'ffff'ffff)};
@@ -293,6 +392,132 @@ TEST(ExtendedHarvey64AVX2, ExhaustiveSmallModulus) {
       }
     }
   }
+}
+
+#endif
+
+#if defined(__AVX512F__)
+
+namespace {
+
+auto avx512_make = [](const std::array<std::uint64_t, 8> &values) {
+  return _mm512_loadu_si512(values.data());
+};
+
+auto avx512_get = [](const __m512i x) {
+  std::array<std::uint64_t, 8> values{};
+  _mm512_storeu_si512(values.data(), x);
+  return values;
+};
+
+auto avx512_splat = [](const std::uint64_t value) {
+  return _mm512_set1_epi64(value);
+};
+
+} // namespace
+
+TEST(ExtendedHarvey64AVX512, Modulus62) {
+  verify_packed_modmul<sventt::ExtendedHarvey64AVX512<modulus_62_type>>(
+      UINT64_C(7), 8, avx512_make, avx512_get);
+}
+
+TEST(ExtendedHarvey64AVX512, Modulus60) {
+  verify_packed_modmul<sventt::ExtendedHarvey64AVX512<modulus_60_type>>(
+      UINT64_C(8), 8, avx512_make, avx512_get);
+}
+
+TEST(ExtendedHarvey64AVX512, MaxModulus62) {
+  verify_packed_modmul<sventt::ExtendedHarvey64AVX512<modulus_max62_type>>(
+      UINT64_C(9), 8, avx512_make, avx512_get);
+}
+
+TEST(ExtendedHarvey64AVX512, ExhaustiveSmallModulus) {
+  verify_packed_exhaustive_small_modulus<
+      sventt::ExtendedHarvey64AVX512<sventt::Modulus<17, 3>>>(avx512_splat,
+                                                              avx512_get);
+}
+
+#endif
+
+#if defined(__ARM_FEATURE_SVE) && __ARM_FEATURE_SVE_BITS != 0
+
+namespace {
+
+auto sve_make = [](const std::array<std::uint64_t, 8> &values) {
+  const svbool_t ptrue{svptrue_b8()};
+  return svld1(ptrue, values.data());
+};
+
+auto sve_get = [](const svuint64_t x) {
+  const svbool_t ptrue{svptrue_b8()};
+  std::array<std::uint64_t, 8> values{};
+  svst1(ptrue, values.data(), x);
+  return values;
+};
+
+auto sve_splat = [](const std::uint64_t value) { return svdup_u64(value); };
+
+} // namespace
+
+TEST(ExtendedHarvey64SVE, Modulus62) {
+  verify_packed_modmul<sventt::ExtendedHarvey64SVE<modulus_62_type>>(
+      UINT64_C(10), sventt::cntd, sve_make, sve_get);
+}
+
+TEST(ExtendedHarvey64SVE, Modulus60) {
+  verify_packed_modmul<sventt::ExtendedHarvey64SVE<modulus_60_type>>(
+      UINT64_C(11), sventt::cntd, sve_make, sve_get);
+}
+
+TEST(ExtendedHarvey64SVE, MaxModulus62) {
+  verify_packed_modmul<sventt::ExtendedHarvey64SVE<modulus_max62_type>>(
+      UINT64_C(12), sventt::cntd, sve_make, sve_get);
+}
+
+TEST(ExtendedHarvey64SVE, ExhaustiveSmallModulus) {
+  verify_packed_exhaustive_small_modulus<
+      sventt::ExtendedHarvey64SVE<sventt::Modulus<17, 3>>>(sve_splat, sve_get);
+}
+
+#endif
+
+#if defined(__ARM_NEON)
+
+namespace {
+
+auto asimd_make = [](const std::array<std::uint64_t, 8> &values) {
+  return sventt::asimd::load(values.data());
+};
+
+auto asimd_get = [](const uint64x2_t x) {
+  std::array<std::uint64_t, 8> values{};
+  sventt::asimd::store(values.data(), x);
+  return values;
+};
+
+auto asimd_splat = [](const std::uint64_t value) { return vdupq_n_u64(value); };
+
+} // namespace
+
+TEST(ExtendedHarvey64ASIMD, Modulus62) {
+  verify_packed_modmul<sventt::ExtendedHarvey64ASIMD<modulus_62_type>>(
+      UINT64_C(13), 2, asimd_make, asimd_get);
+}
+
+TEST(ExtendedHarvey64ASIMD, Modulus60) {
+  verify_packed_modmul<sventt::ExtendedHarvey64ASIMD<modulus_60_type>>(
+      UINT64_C(14), 2, asimd_make, asimd_get);
+}
+
+TEST(ExtendedHarvey64ASIMD, MaxModulus62) {
+  verify_packed_modmul<sventt::ExtendedHarvey64ASIMD<modulus_max62_type>>(
+      UINT64_C(15), 2, asimd_make, asimd_get);
+}
+
+TEST(ExtendedHarvey64ASIMD, ExhaustiveSmallModulus) {
+  verify_packed_exhaustive_small_modulus<
+      sventt::ExtendedHarvey64ASIMD<sventt::Modulus<17, 3>>>(asimd_splat,
+                                                             asimd_get);
 }
 
 #endif

@@ -11,6 +11,8 @@
 
 #include <sventt/sventt.hpp>
 
+#include "ntt-reference.hpp"
+
 namespace {
 
 constexpr std::uint64_t modulus_value{UINT64_C(0x3a00'0000'0000'0001)};
@@ -96,6 +98,39 @@ void expect_mod_equal(const std::vector<std::uint64_t> &actual,
   for (std::size_t i{}; i < actual.size(); ++i) {
     EXPECT_EQ(actual[i] % modulus_value, expected[i]) << "i = " << i;
   }
+}
+
+template <class kernel_type>
+void check_kernel_round_trip(const std::uint64_t seed) {
+  constexpr std::uint64_t m{kernel_type::get_m()};
+  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const std::vector<std::uint64_t> input{random_vector(m, seed)};
+
+  std::vector<std::uint64_t> spectrum(m), result(m);
+  ntt.compute_forward(spectrum.data(), input.data());
+  ntt.compute_inverse(result.data(), spectrum.data());
+  expect_mod_equal(result, input);
+
+  std::vector<std::uint64_t> in_place{input};
+  ntt.compute_forward(in_place.data());
+  ntt.compute_inverse(in_place.data());
+  expect_mod_equal(in_place, input);
+}
+
+std::vector<std::uint64_t>
+reference_convolution(const std::vector<std::uint64_t> &a,
+                      const std::vector<std::uint64_t> &b) {
+  const std::size_t size{a.size()};
+  const NTTReference reference{size, modulus_value,
+                               modulus_type::get_generator()};
+  std::vector<std::uint64_t> fa(a), fb(b), result(size);
+  reference.compute_forward(fa.data(), a.data());
+  reference.compute_forward(fb.data(), b.data());
+  for (std::size_t i{}; i < size; ++i) {
+    fa[i] = mul_mod(fa[i], fb[i]);
+  }
+  reference.compute_inverse(result.data(), fa.data());
+  return result;
 }
 
 template <class kernel_type>
@@ -449,6 +484,463 @@ TEST(InverseFusion, AVX2Convolution) {
   }
   ntt.compute_inverse(fa.data());
   expect_mod_equal(fa, expected);
+}
+
+#endif
+
+#if defined(__AVX512F__)
+
+using avx512_padic = sventt::PAdic64AVX512<modulus_type>;
+using avx512_fixed_point = sventt::FixedPoint64AVX512<modulus_type>;
+using avx512_interleave = sventt::PAdicInterleave64AVX512<modulus_type>;
+
+constexpr std::uint64_t avx512_m{std::uint64_t{1} << 12};
+constexpr std::uint64_t avx512_column_m{std::uint64_t{1} << 6};
+constexpr std::uint64_t avx512_montgomery_factor{
+    modulus_type::multiply(avx512_m, avx512_padic::to_montgomery(1))};
+constexpr std::uint64_t avx512_normal_product_factor{
+    modulus_type::multiply(avx512_m, avx512_padic::from_montgomery(1))};
+
+template <class modmul_type, std::uint64_t inner_factor>
+using avx512_column_kernel = sventt::IterativeNTT<
+    modulus_type, avx512_column_m,
+    sventt::RadixEightAVX512Layer<modmul_type, avx512_column_m,
+                                  avx512_column_m>,
+    sventt::RadixEightAVX512Layer<modmul_type, avx512_column_m,
+                                  std::uint64_t{8}, inner_factor>>;
+
+template <class modmul_type>
+using avx512_row_kernel =
+    sventt::IterativeNTT<modulus_type, std::uint64_t{64},
+                         sventt::RadixEightAVX512Layer<
+                             modmul_type, std::uint64_t{64}, std::uint64_t{64}>,
+                         sventt::RadixEightAVX512Layer<
+                             modmul_type, std::uint64_t{64}, std::uint64_t{8}>>;
+
+template <class modmul_type, std::uint64_t generic_factor>
+using avx512_generic_kernel = sventt::RecursiveNTT<
+    modulus_type, avx512_m,
+    sventt::GenericAVX512Layer<modmul_type, avx512_m,
+                               avx512_column_kernel<modmul_type, 1>, 8, 2,
+                               sventt::TransposeParallelAVX512InRegister<8, 64>,
+                               false, generic_factor>,
+    avx512_row_kernel<modmul_type>, true>;
+
+template <class modmul_type, std::uint64_t generic_factor>
+using avx512_blocked_kernel = sventt::RecursiveNTT<
+    modulus_type, avx512_m,
+    sventt::BlockedGenericAVX512Layer<
+        modmul_type, avx512_m, avx512_column_kernel<modmul_type, 1>, 8, 2, 64,
+        sventt::TransposeAVX512InRegister<8, 64>, generic_factor>,
+    avx512_row_kernel<modmul_type>, true>;
+
+template <class kernel_type>
+void check_avx512_montgomery_round_trip(const std::uint64_t seed) {
+  constexpr std::uint64_t m{kernel_type::get_m()};
+  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const std::vector<std::uint64_t> input{random_vector(m, seed)};
+  std::vector<std::uint64_t> montgomery(m);
+  for (std::size_t i{}; i < m; i += 8) {
+    sventt::avx512::store(&montgomery[i], avx512_padic::to_montgomery(
+                                              sventt::avx512::load(&input[i])));
+  }
+
+  std::vector<std::uint64_t> spectrum(m), result(m);
+  ntt.compute_forward(spectrum.data(), montgomery.data());
+  ntt.compute_inverse(result.data(), spectrum.data());
+  expect_mod_equal(result, input);
+}
+
+template <class modmul_type>
+void check_avx512_to_from_montgomery(const std::vector<std::uint64_t> &values) {
+  const std::size_t padded{(values.size() + 7) / 8 * 8};
+  std::vector<std::uint64_t> input(padded), montgomery(padded),
+      round_trip(padded);
+  std::copy(values.begin(), values.end(), input.begin());
+
+  for (std::size_t i{}; i < padded; i += 8) {
+    const __m512i v{sventt::avx512::load(&input[i])};
+    const __m512i m{modmul_type::to_montgomery(v)};
+    sventt::avx512::store(&montgomery[i], m);
+    sventt::avx512::store(&round_trip[i], modmul_type::from_montgomery(m));
+  }
+
+  for (std::size_t i{}; i < values.size(); ++i) {
+    EXPECT_EQ(montgomery[i], modmul_type::to_montgomery(values[i]))
+        << "i = " << i;
+    EXPECT_EQ(round_trip[i] % modulus_value, values[i]) << "i = " << i;
+  }
+}
+
+template <class kernel_type, bool montgomery>
+void check_avx512_convolution(const std::vector<std::uint64_t> &a,
+                              const std::vector<std::uint64_t> &b,
+                              const std::vector<std::uint64_t> &expected) {
+  const sventt::NTT<kernel_type> ntt{true, true, false};
+  std::vector<std::uint64_t> fa{a}, fb{b};
+  if constexpr (montgomery) {
+    for (std::size_t i{}; i < avx512_m; i += 8) {
+      sventt::avx512::store(
+          &fa[i], avx512_padic::to_montgomery(sventt::avx512::load(&fa[i])));
+      sventt::avx512::store(
+          &fb[i], avx512_padic::to_montgomery(sventt::avx512::load(&fb[i])));
+    }
+  }
+  ntt.compute_forward(fa.data());
+  ntt.compute_forward(fb.data());
+  for (std::size_t i{}; i < avx512_m; i += 8) {
+    sventt::avx512::store(
+        &fa[i], avx512_padic::multiply_normalize(sventt::avx512::load(&fa[i]),
+                                                 sventt::avx512::load(&fb[i])));
+  }
+  ntt.compute_inverse(fa.data());
+  expect_mod_equal(fa, expected);
+}
+
+TEST(InverseFusion, AVX512GenericRoundTrip) {
+  check_kernel_round_trip<avx512_generic_kernel<avx512_padic, avx512_m>>(31);
+  check_kernel_round_trip<avx512_generic_kernel<avx512_fixed_point, avx512_m>>(
+      32);
+  check_avx512_montgomery_round_trip<
+      avx512_generic_kernel<avx512_padic, avx512_montgomery_factor>>(33);
+}
+
+TEST(InverseFusion, AVX512BlockedRoundTrip) {
+  check_kernel_round_trip<avx512_blocked_kernel<avx512_padic, avx512_m>>(34);
+  check_kernel_round_trip<avx512_blocked_kernel<avx512_fixed_point, avx512_m>>(
+      35);
+  check_avx512_montgomery_round_trip<
+      avx512_blocked_kernel<avx512_padic, avx512_montgomery_factor>>(36);
+}
+
+TEST(InverseFusion, AVX512RepresentationConversion) {
+  std::vector<std::uint64_t> values{0, 1, 2, modulus_value - 1};
+  const std::vector<std::uint64_t> random{random_vector(32, 37)};
+  values.insert(values.end(), random.begin(), random.end());
+
+  check_avx512_to_from_montgomery<avx512_padic>(values);
+  check_avx512_to_from_montgomery<avx512_fixed_point>(values);
+  check_avx512_to_from_montgomery<avx512_interleave>(values);
+}
+
+TEST(InverseFusion, AVX512Convolution) {
+  const std::vector<std::uint64_t> a{random_vector(avx512_m, 38)};
+  const std::vector<std::uint64_t> b{random_vector(avx512_m, 39)};
+  const std::vector<std::uint64_t> expected{reference_convolution(a, b)};
+
+  check_avx512_convolution<
+      avx512_generic_kernel<avx512_padic, avx512_normal_product_factor>, false>(
+      a, b, expected);
+  check_avx512_convolution<
+      avx512_blocked_kernel<avx512_padic, avx512_normal_product_factor>, false>(
+      a, b, expected);
+  check_avx512_convolution<
+      avx512_generic_kernel<avx512_padic, avx512_montgomery_factor>, true>(
+      a, b, expected);
+}
+
+#endif
+
+#if defined(__ARM_NEON)
+
+using asimd_padic = sventt::PAdic64ASIMD<modulus_type>;
+using asimd_fixed_point = sventt::FixedPoint64ASIMD<modulus_type>;
+using asimd_interleave = sventt::PAdicInterleave64ASIMD<modulus_type>;
+
+constexpr std::uint64_t asimd_m{std::uint64_t{1} << 12};
+constexpr std::uint64_t asimd_column_m{std::uint64_t{1} << 6};
+constexpr std::uint64_t asimd_montgomery_factor{
+    modulus_type::multiply(asimd_m, asimd_padic::to_montgomery(1))};
+constexpr std::uint64_t asimd_normal_product_factor{
+    modulus_type::multiply(asimd_m, asimd_padic::from_montgomery(1))};
+
+template <class modmul_type, std::uint64_t inner_factor>
+using asimd_column_kernel = sventt::IterativeNTT<
+    modulus_type, asimd_column_m,
+    sventt::RadixEightASIMDLayer<modmul_type, asimd_column_m, asimd_column_m>,
+    sventt::RadixEightASIMDLayer<modmul_type, asimd_column_m, std::uint64_t{8},
+                                 inner_factor>>;
+
+template <class modmul_type>
+using asimd_row_kernel =
+    sventt::IterativeNTT<modulus_type, std::uint64_t{64},
+                         sventt::RadixEightASIMDLayer<
+                             modmul_type, std::uint64_t{64}, std::uint64_t{64}>,
+                         sventt::RadixEightASIMDLayer<
+                             modmul_type, std::uint64_t{64}, std::uint64_t{8}>>;
+
+template <class modmul_type, std::uint64_t generic_factor>
+using asimd_generic_kernel = sventt::RecursiveNTT<
+    modulus_type, asimd_m,
+    sventt::GenericASIMDLayer<
+        modmul_type, asimd_m, asimd_column_kernel<modmul_type, 1>, 8, 2,
+        sventt::TransposeParallelASIMDInRegister<8, 64>, false, generic_factor>,
+    asimd_row_kernel<modmul_type>, true>;
+
+template <class modmul_type, std::uint64_t generic_factor>
+using asimd_blocked_kernel = sventt::RecursiveNTT<
+    modulus_type, asimd_m,
+    sventt::BlockedGenericASIMDLayer<
+        modmul_type, asimd_m, asimd_column_kernel<modmul_type, 1>, 8, 2, 64,
+        sventt::TransposeASIMDInRegister<8, 64>, generic_factor>,
+    asimd_row_kernel<modmul_type>, true>;
+
+template <class kernel_type>
+void check_asimd_montgomery_round_trip(const std::uint64_t seed) {
+  constexpr std::uint64_t m{kernel_type::get_m()};
+  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const std::vector<std::uint64_t> input{random_vector(m, seed)};
+  std::vector<std::uint64_t> montgomery(m);
+  for (std::size_t i{}; i < m; i += 2) {
+    sventt::asimd::store(&montgomery[i], asimd_padic::to_montgomery(
+                                             sventt::asimd::load(&input[i])));
+  }
+
+  std::vector<std::uint64_t> spectrum(m), result(m);
+  ntt.compute_forward(spectrum.data(), montgomery.data());
+  ntt.compute_inverse(result.data(), spectrum.data());
+  expect_mod_equal(result, input);
+}
+
+template <class modmul_type>
+void check_asimd_to_from_montgomery(const std::vector<std::uint64_t> &values) {
+  const std::size_t padded{(values.size() + 1) / 2 * 2};
+  std::vector<std::uint64_t> input(padded), montgomery(padded),
+      round_trip(padded);
+  std::copy(values.begin(), values.end(), input.begin());
+
+  for (std::size_t i{}; i < padded; i += 2) {
+    const uint64x2_t v{sventt::asimd::load(&input[i])};
+    const uint64x2_t m{modmul_type::to_montgomery(v)};
+    sventt::asimd::store(&montgomery[i], m);
+    sventt::asimd::store(&round_trip[i], modmul_type::from_montgomery(m));
+  }
+
+  for (std::size_t i{}; i < values.size(); ++i) {
+    EXPECT_EQ(montgomery[i], modmul_type::to_montgomery(values[i]))
+        << "i = " << i;
+    EXPECT_EQ(round_trip[i] % modulus_value, values[i]) << "i = " << i;
+  }
+}
+
+template <class kernel_type, bool montgomery>
+void check_asimd_convolution(const std::vector<std::uint64_t> &a,
+                             const std::vector<std::uint64_t> &b,
+                             const std::vector<std::uint64_t> &expected) {
+  const sventt::NTT<kernel_type> ntt{true, true, false};
+  std::vector<std::uint64_t> fa{a}, fb{b};
+  if constexpr (montgomery) {
+    for (std::size_t i{}; i < asimd_m; i += 2) {
+      sventt::asimd::store(
+          &fa[i], asimd_padic::to_montgomery(sventt::asimd::load(&fa[i])));
+      sventt::asimd::store(
+          &fb[i], asimd_padic::to_montgomery(sventt::asimd::load(&fb[i])));
+    }
+  }
+  ntt.compute_forward(fa.data());
+  ntt.compute_forward(fb.data());
+  for (std::size_t i{}; i < asimd_m; i += 2) {
+    sventt::asimd::store(
+        &fa[i], asimd_padic::multiply_normalize(sventt::asimd::load(&fa[i]),
+                                                sventt::asimd::load(&fb[i])));
+  }
+  ntt.compute_inverse(fa.data());
+  expect_mod_equal(fa, expected);
+}
+
+TEST(InverseFusion, ASIMDGenericRoundTrip) {
+  check_kernel_round_trip<asimd_generic_kernel<asimd_padic, asimd_m>>(41);
+  check_kernel_round_trip<asimd_generic_kernel<asimd_fixed_point, asimd_m>>(42);
+  check_asimd_montgomery_round_trip<
+      asimd_generic_kernel<asimd_padic, asimd_montgomery_factor>>(43);
+}
+
+TEST(InverseFusion, ASIMDBlockedRoundTrip) {
+  check_kernel_round_trip<asimd_blocked_kernel<asimd_padic, asimd_m>>(44);
+  check_kernel_round_trip<asimd_blocked_kernel<asimd_fixed_point, asimd_m>>(45);
+  check_asimd_montgomery_round_trip<
+      asimd_blocked_kernel<asimd_padic, asimd_montgomery_factor>>(46);
+}
+
+TEST(InverseFusion, ASIMDRepresentationConversion) {
+  std::vector<std::uint64_t> values{0, 1, 2, modulus_value - 1};
+  const std::vector<std::uint64_t> random{random_vector(32, 47)};
+  values.insert(values.end(), random.begin(), random.end());
+
+  check_asimd_to_from_montgomery<asimd_padic>(values);
+  check_asimd_to_from_montgomery<asimd_fixed_point>(values);
+  check_asimd_to_from_montgomery<asimd_interleave>(values);
+}
+
+TEST(InverseFusion, ASIMDConvolution) {
+  const std::vector<std::uint64_t> a{random_vector(asimd_m, 48)};
+  const std::vector<std::uint64_t> b{random_vector(asimd_m, 49)};
+  const std::vector<std::uint64_t> expected{reference_convolution(a, b)};
+
+  check_asimd_convolution<
+      asimd_generic_kernel<asimd_padic, asimd_normal_product_factor>, false>(
+      a, b, expected);
+  check_asimd_convolution<
+      asimd_blocked_kernel<asimd_padic, asimd_normal_product_factor>, false>(
+      a, b, expected);
+  check_asimd_convolution<
+      asimd_generic_kernel<asimd_padic, asimd_montgomery_factor>, true>(
+      a, b, expected);
+}
+
+#endif
+
+#if defined(__ARM_FEATURE_SVE) && __ARM_FEATURE_SVE_BITS != 0
+
+using sve_padic = sventt::PAdic64SVE<modulus_type>;
+using sve_fixed_point = sventt::FixedPoint64SVE<modulus_type>;
+
+constexpr std::uint64_t sve_m{std::uint64_t{1} << 12};
+constexpr std::uint64_t sve_column_m{std::uint64_t{1} << 6};
+constexpr std::uint64_t sve_montgomery_factor{
+    modulus_type::multiply(sve_m, sve_padic::to_montgomery(1))};
+constexpr std::uint64_t sve_normal_product_factor{
+    modulus_type::multiply(sve_m, sve_padic::from_montgomery(1))};
+
+template <std::uint64_t inner_factor>
+using sve_column_kernel = sventt::IterativeNTT<
+    modulus_type, sve_column_m,
+    sventt::RadixEightSVELayer<sve_padic, sve_column_m, sve_column_m>,
+    sventt::RadixEightSVELayer<sve_padic, sve_column_m, std::uint64_t{8},
+                               inner_factor>>;
+
+using sve_row_kernel = sventt::IterativeNTT<
+    modulus_type, std::uint64_t{64},
+    sventt::RadixEightSVELayer<sve_padic, std::uint64_t{64}, std::uint64_t{64}>,
+    sventt::RadixEightSVELayer<sve_padic, std::uint64_t{64}, std::uint64_t{8}>>;
+
+template <std::uint64_t generic_factor>
+using sve_generic_kernel = sventt::RecursiveNTT<
+    modulus_type, sve_m,
+    sventt::GenericSVELayer<sve_padic, sve_m, sve_column_kernel<1>, 8, 2,
+                            sventt::TransposeParallelSVEInRegister<8, 64>,
+                            false, generic_factor>,
+    sve_row_kernel, true>;
+
+template <std::uint64_t generic_factor>
+using sve_blocked_kernel = sventt::RecursiveNTT<
+    modulus_type, sve_m,
+    sventt::BlockedGenericSVELayer<sve_padic, sve_m, sve_column_kernel<1>, 8, 2,
+                                   64, sventt::TransposeSVEInRegister<8, 64>,
+                                   generic_factor>,
+    sve_row_kernel, true>;
+
+template <class kernel_type>
+void check_sve_montgomery_round_trip(const std::uint64_t seed) {
+  constexpr std::uint64_t m{kernel_type::get_m()};
+  constexpr std::uint64_t cntd{sventt::cntd};
+  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const std::vector<std::uint64_t> input{random_vector(m, seed)};
+  std::vector<std::uint64_t> montgomery(m);
+  const svbool_t ptrue{svptrue_b8()};
+  for (std::size_t i{}; i < m; i += cntd) {
+    svst1(ptrue, &montgomery[i],
+          sve_padic::to_montgomery(svld1(ptrue, &input[i])));
+  }
+
+  std::vector<std::uint64_t> spectrum(m), result(m);
+  ntt.compute_forward(spectrum.data(), montgomery.data());
+  ntt.compute_inverse(result.data(), spectrum.data());
+  expect_mod_equal(result, input);
+}
+
+template <class modmul_type>
+void check_sve_to_from_montgomery(const std::vector<std::uint64_t> &values) {
+  using modulus_type = typename modmul_type::modulus_type;
+  constexpr std::uint64_t N{modulus_type::get_modulus()};
+  constexpr std::uint64_t cntd{sventt::cntd};
+  const std::size_t padded{(values.size() + cntd - 1) / cntd * cntd};
+  std::vector<std::uint64_t> input(padded), montgomery(padded),
+      round_trip(padded);
+  std::copy(values.begin(), values.end(), input.begin());
+
+  const svbool_t ptrue{svptrue_b8()};
+  for (std::size_t i{}; i < padded; i += cntd) {
+    const svuint64_t v{svld1(ptrue, &input[i])};
+    const svuint64_t m{modmul_type::to_montgomery(v)};
+    svst1(ptrue, &montgomery[i], m);
+    svst1(ptrue, &round_trip[i], modmul_type::from_montgomery(m));
+  }
+
+  for (std::size_t i{}; i < values.size(); ++i) {
+    EXPECT_EQ(montgomery[i], modmul_type::to_montgomery(values[i]))
+        << "i = " << i;
+    EXPECT_EQ(round_trip[i] % N, values[i] % N) << "i = " << i;
+  }
+}
+
+template <class kernel_type, bool montgomery>
+void check_sve_convolution(const std::vector<std::uint64_t> &a,
+                           const std::vector<std::uint64_t> &b,
+                           const std::vector<std::uint64_t> &expected) {
+  constexpr std::uint64_t cntd{sventt::cntd};
+  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const svbool_t ptrue{svptrue_b8()};
+  std::vector<std::uint64_t> fa{a}, fb{b};
+  if constexpr (montgomery) {
+    for (std::size_t i{}; i < sve_m; i += cntd) {
+      svst1(ptrue, &fa[i], sve_padic::to_montgomery(svld1(ptrue, &fa[i])));
+      svst1(ptrue, &fb[i], sve_padic::to_montgomery(svld1(ptrue, &fb[i])));
+    }
+  }
+  ntt.compute_forward(fa.data());
+  ntt.compute_forward(fb.data());
+  for (std::size_t i{}; i < sve_m; i += cntd) {
+    svst1(ptrue, &fa[i],
+          sve_padic::multiply_normalize(svld1(ptrue, &fa[i]),
+                                        svld1(ptrue, &fb[i])));
+  }
+  ntt.compute_inverse(fa.data());
+  expect_mod_equal(fa, expected);
+}
+
+TEST(InverseFusion, SVEGenericRoundTrip) {
+  check_kernel_round_trip<sve_generic_kernel<sve_m>>(51);
+  check_sve_montgomery_round_trip<sve_generic_kernel<sve_montgomery_factor>>(
+      52);
+}
+
+TEST(InverseFusion, SVEBlockedRoundTrip) {
+  check_kernel_round_trip<sve_blocked_kernel<sve_m>>(53);
+  check_sve_montgomery_round_trip<sve_blocked_kernel<sve_montgomery_factor>>(
+      54);
+}
+
+TEST(InverseFusion, SVERepresentationConversion) {
+  using modulus_63_type = sventt::Modulus<UINT64_C(0x7fff'ffff'ffff'ffe9), 3>;
+  using modulus_64_type = sventt::Modulus<UINT64_C(0xffff'fc6e'8000'0001), 3>;
+
+  std::vector<std::uint64_t> values{0, 1, 2, modulus_value - 1};
+  const std::vector<std::uint64_t> random{random_vector(32, 55)};
+  values.insert(values.end(), random.begin(), random.end());
+  check_sve_to_from_montgomery<sve_padic>(values);
+  check_sve_to_from_montgomery<sve_fixed_point>(values);
+
+  values.back() = modulus_63_type::get_modulus() - 1;
+  check_sve_to_from_montgomery<sventt::PAdic64SVE<modulus_63_type>>(values);
+  check_sve_to_from_montgomery<sventt::FixedPoint64SVE<modulus_63_type>>(
+      values);
+
+  values.back() = modulus_64_type::get_modulus() - 1;
+  check_sve_to_from_montgomery<sventt::PAdic64SVE<modulus_64_type>>(values);
+}
+
+TEST(InverseFusion, SVEConvolution) {
+  const std::vector<std::uint64_t> a{random_vector(sve_m, 56)};
+  const std::vector<std::uint64_t> b{random_vector(sve_m, 57)};
+  const std::vector<std::uint64_t> expected{reference_convolution(a, b)};
+
+  check_sve_convolution<sve_generic_kernel<sve_normal_product_factor>, false>(
+      a, b, expected);
+  check_sve_convolution<sve_blocked_kernel<sve_normal_product_factor>, false>(
+      a, b, expected);
+  check_sve_convolution<sve_generic_kernel<sve_montgomery_factor>, true>(
+      a, b, expected);
 }
 
 #endif

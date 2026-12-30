@@ -252,6 +252,233 @@ using avx2_63_lazy_r2 = sventt::IterativeNTT<
 
 #endif
 
+#ifdef __AVX512F__
+
+using base_padic_avx512_62 = sventt::PAdic64AVX512<modulus_62_type>;
+using lazy_padic_avx512_62 = sventt::LazyPAdic64AVX512<modulus_62_type>;
+using base_padic_avx512_63 = sventt::PAdic64AVX512<modulus_63_type>;
+using lazy_padic_avx512_63 = sventt::LazyPAdic64AVX512<modulus_63_type>;
+using base_interleave_avx512_62 =
+    sventt::PAdicInterleave64AVX512<modulus_62_type>;
+using lazy_interleave_avx512_62 =
+    sventt::LazyPAdicInterleave64AVX512<modulus_62_type>;
+using base_fixed_avx512_nf =
+    sventt::FixedPoint64AVX512<modulus_62_non_friendly_type>;
+using lazy_fixed_avx512_nf =
+    sventt::LazyFixedPoint64AVX512<modulus_62_non_friendly_type>;
+
+template <class modmul_type, std::uint64_t m, std::uint64_t n,
+          std::uint64_t factor = 1>
+using avx512_r2 = sventt::RadixTwoAVX512Layer<modmul_type, m, n, factor, true>;
+template <class modmul_type, std::uint64_t m, std::uint64_t n,
+          std::uint64_t factor = 1>
+using avx512_r4 = sventt::RadixFourAVX512Layer<modmul_type, m, n, factor, true>;
+template <class modmul_type, std::uint64_t m, std::uint64_t n,
+          std::uint64_t factor = 1>
+using avx512_r8 =
+    sventt::RadixEightAVX512Layer<modmul_type, m, n, factor, true>;
+
+template <class modulus_type, class modmul_type>
+using avx512_r2_m12 = sventt::IterativeNTT<
+    modulus_type, std::uint64_t{1} << 12,
+    avx512_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 12>,
+    avx512_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 11>,
+    avx512_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 10>,
+    avx512_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 9>,
+    avx512_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 8>,
+    avx512_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 7>,
+    avx512_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 6>,
+    avx512_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 5>,
+    avx512_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 4>,
+    avx512_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 3>,
+    avx512_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 2>,
+    avx512_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 1,
+              std::uint64_t{1} << 12>>;
+
+template <class modulus_type, class modmul_type>
+using avx512_r4_m12 = sventt::IterativeNTT<
+    modulus_type, std::uint64_t{1} << 12,
+    avx512_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 12>,
+    avx512_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 10>,
+    avx512_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 8>,
+    avx512_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 6>,
+    avx512_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 4>,
+    avx512_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 2,
+              std::uint64_t{1} << 12>>;
+
+template <class modulus_type, class modmul_type>
+using avx512_r8_m12 = sventt::IterativeNTT<
+    modulus_type, std::uint64_t{1} << 12,
+    avx512_r8<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 12>,
+    avx512_r8<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 9>,
+    avx512_r8<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 6>,
+    avx512_r8<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 3,
+              std::uint64_t{1} << 12>>;
+
+using avx512_base_r2_62 = avx512_r2_m12<modulus_62_type, base_padic_avx512_62>;
+using avx512_lazy_r2_62 = avx512_r2_m12<modulus_62_type, lazy_padic_avx512_62>;
+using avx512_base_r4_62 = avx512_r4_m12<modulus_62_type, base_padic_avx512_62>;
+using avx512_lazy_r4_62 = avx512_r4_m12<modulus_62_type, lazy_padic_avx512_62>;
+using avx512_base_r8_62 = avx512_r8_m12<modulus_62_type, base_padic_avx512_62>;
+using avx512_lazy_r8_62 = avx512_r8_m12<modulus_62_type, lazy_padic_avx512_62>;
+using avx512_base_r2_63 = avx512_r2_m12<modulus_63_type, base_padic_avx512_63>;
+using avx512_lazy_r2_63 = avx512_r2_m12<modulus_63_type, lazy_padic_avx512_63>;
+using avx512_base_interleave_62 =
+    avx512_r2_m12<modulus_62_type, base_interleave_avx512_62>;
+using avx512_lazy_interleave_62 =
+    avx512_r2_m12<modulus_62_type, lazy_interleave_avx512_62>;
+using avx512_base_fixed_nf =
+    avx512_r2_m12<modulus_62_non_friendly_type, base_fixed_avx512_nf>;
+using avx512_lazy_fixed_nf =
+    avx512_r2_m12<modulus_62_non_friendly_type, lazy_fixed_avx512_nf>;
+
+#endif
+
+#ifdef __ARM_FEATURE_SVE
+
+using base_padic_sve_62 = sventt::PAdic64SVE<modulus_62_type>;
+using lazy_padic_sve_62 = sventt::LazyPAdic64SVE<modulus_62_type>;
+using base_padic_sve_63 = sventt::PAdic64SVE<modulus_63_type>;
+using lazy_padic_sve_63 = sventt::LazyPAdic64SVE<modulus_63_type>;
+
+template <class modmul_type, std::uint64_t m, std::uint64_t n,
+          std::uint64_t factor = 1>
+using sve_r2 = sventt::RadixTwoSVELayer<modmul_type, m, n, factor, true>;
+template <class modmul_type, std::uint64_t m, std::uint64_t n,
+          std::uint64_t factor = 1>
+using sve_r4 = sventt::RadixFourSVELayer<modmul_type, m, n, factor, true>;
+template <class modmul_type, std::uint64_t m, std::uint64_t n,
+          std::uint64_t factor = 1>
+using sve_r8 = sventt::RadixEightSVELayer<modmul_type, m, n, factor, true>;
+
+template <class modulus_type, class modmul_type>
+using sve_r2_m12 = sventt::IterativeNTT<
+    modulus_type, std::uint64_t{1} << 12,
+    sve_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 12>,
+    sve_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 11>,
+    sve_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 10>,
+    sve_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 9>,
+    sve_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 8>,
+    sve_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 7>,
+    sve_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 6>,
+    sve_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 5>,
+    sve_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 4>,
+    sve_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 3>,
+    sve_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 2>,
+    sve_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 1,
+           std::uint64_t{1} << 12>>;
+
+template <class modulus_type, class modmul_type>
+using sve_r4_m12 = sventt::IterativeNTT<
+    modulus_type, std::uint64_t{1} << 12,
+    sve_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 12>,
+    sve_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 10>,
+    sve_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 8>,
+    sve_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 6>,
+    sve_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 4>,
+    sve_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 2,
+           std::uint64_t{1} << 12>>;
+
+template <class modulus_type, class modmul_type>
+using sve_r8_m12 = sventt::IterativeNTT<
+    modulus_type, std::uint64_t{1} << 12,
+    sve_r8<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 12>,
+    sve_r8<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 9>,
+    sve_r8<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 6>,
+    sve_r8<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 3,
+           std::uint64_t{1} << 12>>;
+
+using sve_base_r2_62 = sve_r2_m12<modulus_62_type, base_padic_sve_62>;
+using sve_lazy_r2_62 = sve_r2_m12<modulus_62_type, lazy_padic_sve_62>;
+using sve_base_r4_62 = sve_r4_m12<modulus_62_type, base_padic_sve_62>;
+using sve_lazy_r4_62 = sve_r4_m12<modulus_62_type, lazy_padic_sve_62>;
+using sve_base_r8_62 = sve_r8_m12<modulus_62_type, base_padic_sve_62>;
+using sve_lazy_r8_62 = sve_r8_m12<modulus_62_type, lazy_padic_sve_62>;
+using sve_base_r2_63 = sve_r2_m12<modulus_63_type, base_padic_sve_63>;
+using sve_lazy_r2_63 = sve_r2_m12<modulus_63_type, lazy_padic_sve_63>;
+
+#endif
+
+#ifdef __ARM_NEON
+
+using base_padic_asimd_62 = sventt::PAdic64ASIMD<modulus_62_type>;
+using lazy_padic_asimd_62 = sventt::LazyPAdic64ASIMD<modulus_62_type>;
+using base_padic_asimd_63 = sventt::PAdic64ASIMD<modulus_63_type>;
+using lazy_padic_asimd_63 = sventt::LazyPAdic64ASIMD<modulus_63_type>;
+using base_padic_asimd_nf = sventt::PAdic64ASIMD<modulus_62_non_friendly_type>;
+using lazy_padic_asimd_nf =
+    sventt::LazyPAdic64ASIMD<modulus_62_non_friendly_type>;
+using base_fixed_asimd_nf =
+    sventt::FixedPoint64ASIMD<modulus_62_non_friendly_type>;
+using lazy_fixed_asimd_nf =
+    sventt::LazyFixedPoint64ASIMD<modulus_62_non_friendly_type>;
+
+template <class modmul_type, std::uint64_t m, std::uint64_t n,
+          std::uint64_t factor = 1>
+using asimd_r2 = sventt::RadixTwoASIMDLayer<modmul_type, m, n, factor, true>;
+template <class modmul_type, std::uint64_t m, std::uint64_t n,
+          std::uint64_t factor = 1>
+using asimd_r4 = sventt::RadixFourASIMDLayer<modmul_type, m, n, factor, true>;
+template <class modmul_type, std::uint64_t m, std::uint64_t n,
+          std::uint64_t factor = 1>
+using asimd_r8 = sventt::RadixEightASIMDLayer<modmul_type, m, n, factor, true>;
+
+template <class modulus_type, class modmul_type>
+using asimd_r2_m12 = sventt::IterativeNTT<
+    modulus_type, std::uint64_t{1} << 12,
+    asimd_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 12>,
+    asimd_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 11>,
+    asimd_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 10>,
+    asimd_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 9>,
+    asimd_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 8>,
+    asimd_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 7>,
+    asimd_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 6>,
+    asimd_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 5>,
+    asimd_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 4>,
+    asimd_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 3>,
+    asimd_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 2>,
+    asimd_r2<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 1,
+             std::uint64_t{1} << 12>>;
+
+template <class modulus_type, class modmul_type>
+using asimd_r4_m12 = sventt::IterativeNTT<
+    modulus_type, std::uint64_t{1} << 12,
+    asimd_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 12>,
+    asimd_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 10>,
+    asimd_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 8>,
+    asimd_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 6>,
+    asimd_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 4>,
+    asimd_r4<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 2,
+             std::uint64_t{1} << 12>>;
+
+template <class modulus_type, class modmul_type>
+using asimd_r8_m12 = sventt::IterativeNTT<
+    modulus_type, std::uint64_t{1} << 12,
+    asimd_r8<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 12>,
+    asimd_r8<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 9>,
+    asimd_r8<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 6>,
+    asimd_r8<modmul_type, std::uint64_t{1} << 12, std::uint64_t{1} << 3,
+             std::uint64_t{1} << 12>>;
+
+using asimd_base_r2_62 = asimd_r2_m12<modulus_62_type, base_padic_asimd_62>;
+using asimd_lazy_r2_62 = asimd_r2_m12<modulus_62_type, lazy_padic_asimd_62>;
+using asimd_base_r4_62 = asimd_r4_m12<modulus_62_type, base_padic_asimd_62>;
+using asimd_lazy_r4_62 = asimd_r4_m12<modulus_62_type, lazy_padic_asimd_62>;
+using asimd_base_r8_62 = asimd_r8_m12<modulus_62_type, base_padic_asimd_62>;
+using asimd_lazy_r8_62 = asimd_r8_m12<modulus_62_type, lazy_padic_asimd_62>;
+using asimd_base_r2_63 = asimd_r2_m12<modulus_63_type, base_padic_asimd_63>;
+using asimd_lazy_r2_63 = asimd_r2_m12<modulus_63_type, lazy_padic_asimd_63>;
+using asimd_base_r2_nf =
+    asimd_r2_m12<modulus_62_non_friendly_type, base_padic_asimd_nf>;
+using asimd_lazy_r2_nf =
+    asimd_r2_m12<modulus_62_non_friendly_type, lazy_padic_asimd_nf>;
+using asimd_base_fixed_nf =
+    asimd_r2_m12<modulus_62_non_friendly_type, base_fixed_asimd_nf>;
+using asimd_lazy_fixed_nf =
+    asimd_r2_m12<modulus_62_non_friendly_type, lazy_fixed_asimd_nf>;
+
+#endif
+
 template <class kernel_type, bool is_inverse>
 double measure_once(const sventt::NTT<kernel_type> &ntt,
                     std::uint64_t *const dst, const std::uint64_t *const src,
@@ -371,5 +598,66 @@ int main() {
       "avx2-62 nonfriendly fixed r2", 200);
   compare_kernels<avx2_baseline_fixed, avx2_lazy_fixed, true>(
       "avx2-62 nonfriendly fixed r2", 200);
+#endif
+
+#ifdef __AVX512F__
+  compare_kernels<avx512_base_r2_62, avx512_lazy_r2_62, false>("avx512-62 r2",
+                                                               100);
+  compare_kernels<avx512_base_r2_62, avx512_lazy_r2_62, true>("avx512-62 r2",
+                                                              100);
+  compare_kernels<avx512_base_r4_62, avx512_lazy_r4_62, false>("avx512-62 r4",
+                                                               200);
+  compare_kernels<avx512_base_r4_62, avx512_lazy_r4_62, true>("avx512-62 r4",
+                                                              200);
+  compare_kernels<avx512_base_r8_62, avx512_lazy_r8_62, false>("avx512-62 r8",
+                                                               200);
+  compare_kernels<avx512_base_r8_62, avx512_lazy_r8_62, true>("avx512-62 r8",
+                                                              200);
+  compare_kernels<avx512_base_r2_63, avx512_lazy_r2_63, false>("avx512-63 r2",
+                                                               200);
+  compare_kernels<avx512_base_r2_63, avx512_lazy_r2_63, true>("avx512-63 r2",
+                                                              200);
+  compare_kernels<avx512_base_interleave_62, avx512_lazy_interleave_62, false>(
+      "avx512-62 interleave r2", 100);
+  compare_kernels<avx512_base_interleave_62, avx512_lazy_interleave_62, true>(
+      "avx512-62 interleave r2", 100);
+  compare_kernels<avx512_base_fixed_nf, avx512_lazy_fixed_nf, false>(
+      "avx512-62 nonfriendly fixed r2", 100);
+  compare_kernels<avx512_base_fixed_nf, avx512_lazy_fixed_nf, true>(
+      "avx512-62 nonfriendly fixed r2", 100);
+#endif
+
+#ifdef __ARM_FEATURE_SVE
+  compare_kernels<sve_base_r2_62, sve_lazy_r2_62, false>("sve-62 r2", 100);
+  compare_kernels<sve_base_r2_62, sve_lazy_r2_62, true>("sve-62 r2", 100);
+  compare_kernels<sve_base_r4_62, sve_lazy_r4_62, false>("sve-62 r4", 200);
+  compare_kernels<sve_base_r4_62, sve_lazy_r4_62, true>("sve-62 r4", 200);
+  compare_kernels<sve_base_r8_62, sve_lazy_r8_62, false>("sve-62 r8", 200);
+  compare_kernels<sve_base_r8_62, sve_lazy_r8_62, true>("sve-62 r8", 200);
+  compare_kernels<sve_base_r2_63, sve_lazy_r2_63, false>("sve-63 r2", 200);
+  compare_kernels<sve_base_r2_63, sve_lazy_r2_63, true>("sve-63 r2", 200);
+#endif
+
+#ifdef __ARM_NEON
+  compare_kernels<asimd_base_r2_62, asimd_lazy_r2_62, false>("asimd-62 r2",
+                                                             100);
+  compare_kernels<asimd_base_r2_62, asimd_lazy_r2_62, true>("asimd-62 r2", 100);
+  compare_kernels<asimd_base_r4_62, asimd_lazy_r4_62, false>("asimd-62 r4",
+                                                             200);
+  compare_kernels<asimd_base_r4_62, asimd_lazy_r4_62, true>("asimd-62 r4", 200);
+  compare_kernels<asimd_base_r8_62, asimd_lazy_r8_62, false>("asimd-62 r8",
+                                                             200);
+  compare_kernels<asimd_base_r8_62, asimd_lazy_r8_62, true>("asimd-62 r8", 200);
+  compare_kernels<asimd_base_r2_63, asimd_lazy_r2_63, false>("asimd-63 r2",
+                                                             200);
+  compare_kernels<asimd_base_r2_63, asimd_lazy_r2_63, true>("asimd-63 r2", 200);
+  compare_kernels<asimd_base_r2_nf, asimd_lazy_r2_nf, false>(
+      "asimd-62 nonfriendly padic r2", 200);
+  compare_kernels<asimd_base_r2_nf, asimd_lazy_r2_nf, true>(
+      "asimd-62 nonfriendly padic r2", 200);
+  compare_kernels<asimd_base_fixed_nf, asimd_lazy_fixed_nf, false>(
+      "asimd-62 nonfriendly fixed r2", 200);
+  compare_kernels<asimd_base_fixed_nf, asimd_lazy_fixed_nf, true>(
+      "asimd-62 nonfriendly fixed r2", 200);
 #endif
 }
