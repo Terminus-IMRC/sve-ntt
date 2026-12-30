@@ -263,6 +263,9 @@ void run_size(const std::uint64_t log2, const std::uint64_t count,
   AlignedBuffer buffer{max_bytes};
   std::memset(buffer.data(), 0x5a, buffer.size());
 
+  // Read-only passes consume the accumulator as a volatile asm input with a
+  // memory clobber: this prevents hoisting or canceling repeated passes while
+  // keeping the accumulator in a vector register across the measured loop.
   {
     const auto pass{[&] {
       const __m512i acc{
