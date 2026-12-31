@@ -45,11 +45,10 @@ void verify_ntt_io_and_convolution(const std::uint64_t seed) {
   constexpr std::uint64_t m{kernel_type::get_m()};
   constexpr std::uint64_t N{modulus_type::get_modulus()};
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
   std::vector<std::uint64_t> input(m), expected_forward(m), expected_inverse(m);
-  for (std::uint64_t &value : input) {
-    value = rng() % N;
-  }
+  std::ranges::generate(input, [&rng, &dist] { return dist(rng); });
 
   const sventt::NTT<kernel_type> ntt{true, true, false};
   ntt.compute_forward(expected_forward.data(), input.data());
@@ -110,12 +109,8 @@ void verify_ntt_io_and_convolution(const std::uint64_t seed) {
   }
   {
     std::vector<std::uint64_t> a(m), b(m), normal_product(m);
-    for (std::uint64_t &value : a) {
-      value = rng() % N;
-    }
-    for (std::uint64_t &value : b) {
-      value = rng() % N;
-    }
+    std::ranges::generate(a, [&rng, &dist] { return dist(rng); });
+    std::ranges::generate(b, [&rng, &dist] { return dist(rng); });
 
     using conv_kernel_type = convolution_kernel<modulus_type, modmul_type, m>;
     const sventt::NTT<conv_kernel_type> conv_ntt{true, true, false};
@@ -225,11 +220,10 @@ void verify_packed_radix_four_layers(const std::uint64_t seed) {
   constexpr std::uint64_t m{kernel_type::get_m()};
   constexpr std::uint64_t N{modulus_type::get_modulus()};
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
   std::vector<std::uint64_t> input(m), expected_forward(m), expected_inverse(m);
-  for (std::uint64_t &value : input) {
-    value = rng() % N;
-  }
+  std::ranges::generate(input, [&rng, &dist] { return dist(rng); });
 
   const sventt::NTT<
       packed_radix_four_kernel<modulus_type, modmul_type, void, void>>
@@ -279,11 +273,10 @@ void verify_packed_lazy_radix_four_layers(const std::uint64_t seed) {
   constexpr std::uint64_t m{kernel_type::get_m()};
   constexpr std::uint64_t N{modulus_type::get_modulus()};
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
   std::vector<std::uint64_t> input(m);
-  for (std::uint64_t &value : input) {
-    value = rng() % N;
-  }
+  std::ranges::generate(input, [&rng, &dist] { return dist(rng); });
 
   const sventt::NTT<
       packed_lazy_radix_four_kernel<modulus_type, modmul_type, void, void>>

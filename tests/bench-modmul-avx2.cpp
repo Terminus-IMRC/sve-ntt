@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright © 2026 Yukimasa Sugizaki
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <iostream>
@@ -32,14 +33,15 @@ enum class avx2_operation {
   butterfly_inverse_twiddle,
 };
 
-template <class modmul_type> __m256i random_rep_vector(std::mt19937_64 &rng) {
+template <class modmul_type>
+__m256i random_rep_vector(std::default_random_engine &rng) {
   using modulus_type = typename modmul_type::modulus_type;
   constexpr std::uint64_t N{modulus_type::get_modulus()};
 
   alignas(32) std::array<std::uint64_t, 4> values;
-  for (std::uint64_t &value : values) {
-    value = modmul_type::to_montgomery(modmul_bench::random_residue(rng, N));
-  }
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
+  std::ranges::generate(
+      values, [&rng, &dist] { return modmul_type::to_montgomery(dist(rng)); });
   return sventt::avx2::load(values.data());
 }
 
@@ -53,7 +55,8 @@ template <class modmul_type> void verify_avx2_modmul(const std::string &label) {
   using modulus_type = typename modmul_type::modulus_type;
   constexpr std::uint64_t N{modulus_type::get_modulus()};
 
-  std::mt19937_64 rng{modmul_bench::seed};
+  std::default_random_engine rng{modmul_bench::seed};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
 
   const auto fail = [&label](const char *const operation,
                              const std::uint64_t lane) {
@@ -65,12 +68,12 @@ template <class modmul_type> void verify_avx2_modmul(const std::string &label) {
   for (std::uint64_t iteration{}; iteration < 32; ++iteration) {
     std::array<std::uint64_t, 4> a, b, w, w0, w1;
     std::array<std::uint64_t, 4> ar, br, wr, w0r, w1r;
+    std::ranges::generate(a, [&rng, &dist] { return dist(rng); });
+    std::ranges::generate(b, [&rng, &dist] { return dist(rng); });
+    std::ranges::generate(w, [&rng, &dist] { return dist(rng); });
+    std::ranges::generate(w0, [&rng, &dist] { return dist(rng); });
+    std::ranges::generate(w1, [&rng, &dist] { return dist(rng); });
     for (std::uint64_t lane{}; lane < 4; ++lane) {
-      a[lane] = modmul_bench::random_residue(rng, N);
-      b[lane] = modmul_bench::random_residue(rng, N);
-      w[lane] = modmul_bench::random_residue(rng, N);
-      w0[lane] = modmul_bench::random_residue(rng, N);
-      w1[lane] = modmul_bench::random_residue(rng, N);
       ar[lane] = modmul_type::to_montgomery(a[lane]);
       br[lane] = modmul_type::to_montgomery(b[lane]);
       wr[lane] = modmul_type::to_montgomery(w[lane]);
@@ -232,7 +235,7 @@ template <class modmul_type, avx2_operation operation>
 void benchmark_avx2_operation(benchmark::State &state) {
   constexpr std::uint64_t repetitions{64};
 
-  std::mt19937_64 rng{modmul_bench::seed};
+  std::default_random_engine rng{modmul_bench::seed};
 
   if constexpr (operation == avx2_operation::add) {
     __m256i a{random_rep_vector<modmul_type>(rng)};

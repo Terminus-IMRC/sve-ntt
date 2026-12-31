@@ -120,14 +120,11 @@ void run_size(const char *const label, const std::uint64_t repetitions) {
 
   const sventt::NTT<kernel_type> ntt{true, true, false};
 
-  std::mt19937_64 rng{m};
+  std::default_random_engine rng{m};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
   std::vector<std::uint64_t> a(m), b(m), out_normal(m), fa(m), fb(m);
-  for (std::uint64_t &value : a) {
-    value = rng() % N;
-  }
-  for (std::uint64_t &value : b) {
-    value = rng() % N;
-  }
+  std::ranges::generate(a, [&rng, &dist] { return dist(rng); });
+  std::ranges::generate(b, [&rng, &dist] { return dist(rng); });
 
   const std::uint64_t packed_bytes{packing_type::packed_bytes(m)};
   std::vector<std::byte> packed_a(packed_bytes), packed_b(packed_bytes),

@@ -29,11 +29,11 @@ std::uint64_t mul_mod(const std::uint64_t a, const std::uint64_t b) {
 
 std::vector<std::uint64_t> random_vector(const std::uint64_t size,
                                          const std::uint64_t seed) {
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0),
+                                                    modulus_value - 1};
   std::vector<std::uint64_t> values(size);
-  for (std::uint64_t &value : values) {
-    value = rng() % modulus_value;
-  }
+  std::ranges::generate(values, [&rng, &dist] { return dist(rng); });
   return values;
 }
 

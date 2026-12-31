@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright © 2026 Yukimasa Sugizaki
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -80,7 +81,8 @@ std::array<std::uint64_t, 8> extract_lanes(const __m512i x) {
 std::vector<std::uint64_t> make_values(const std::uint64_t count,
                                        const std::uint64_t limit,
                                        const std::uint64_t seed) {
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), limit};
   std::vector<std::uint64_t> values(count);
   const std::uint64_t boundary[] = {0,
                                     1,
@@ -90,13 +92,12 @@ std::vector<std::uint64_t> make_values(const std::uint64_t count,
                                     limit / 2,
                                     UINT64_C(0x5555'5555'5555'5555),
                                     UINT64_C(0xaaaa'aaaa'aaaa'aaaa)};
-  for (std::uint64_t i{}; i < count; ++i) {
-    if (i < std::size(boundary)) {
-      values[i] = boundary[i] & limit;
-    } else {
-      values[i] = rng() & limit;
-    }
+  std::uint64_t i{};
+  for (; i < std::size(boundary) && i < count; ++i) {
+    values[i] = boundary[i] & limit;
   }
+  std::ranges::generate(values.begin() + i, values.end(),
+                        [&rng, &dist] { return dist(rng); });
   return values;
 }
 
