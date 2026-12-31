@@ -176,8 +176,6 @@ alignas(64) inline constexpr std::array<std::array<std::uint64_t, 8>,
                                         4> fallback48_unpack_block_index{
     make_fallback48_unpack_block_index()};
 
-#if defined(__AVX512BW__)
-
 inline constexpr std::uint32_t unpack48_word_keep_mask32{UINT32_C(0x7777'7777)};
 
 inline constexpr std::array<std::uint16_t, 32> make_pack48_word_index(void) {
@@ -206,38 +204,6 @@ alignas(64) inline constexpr std::array<std::uint16_t, 32> pack48_word_index{
     make_pack48_word_index()};
 alignas(64) inline constexpr std::array<std::uint16_t, 32> unpack48_word_index{
     make_unpack48_word_index()};
-
-#else
-
-inline constexpr std::uint64_t fallback48_value_mask{(UINT64_C(1) << 48) - 1};
-
-alignas(
-    64) inline constexpr std::array<std::uint64_t, 8> fallback48_pack_a_index{
-    0, 1, 2, 4, 5, 6, 0, 0};
-alignas(
-    64) inline constexpr std::array<std::uint64_t, 8> fallback48_pack_b_index{
-    3, 3, 3, 7, 7, 7, 0, 0};
-alignas(64) inline constexpr std::array<std::uint64_t, 8> fallback48_pack_shift{
-    0, 16, 32, 0, 16, 32, 0, 0};
-alignas(64) inline constexpr std::array<std::uint64_t,
-                                        8> fallback48_unpack_low_index{
-    0, 1, 2, 0, 3, 4, 5, 0};
-alignas(64) inline constexpr std::array<std::uint64_t,
-                                        8> fallback48_unpack_t0_index{
-    0, 0, 0, 0, 0, 0, 0, 3};
-alignas(64) inline constexpr std::array<std::uint64_t,
-                                        8> fallback48_unpack_t1_index{
-    0, 0, 0, 1, 0, 0, 0, 4};
-alignas(64) inline constexpr std::array<std::uint64_t,
-                                        8> fallback48_unpack_t2_index{
-    0, 0, 0, 2, 0, 0, 0, 5};
-alignas(64) inline constexpr std::array<std::uint64_t, 8> fallback48_mask_hi16{
-    0, 0, 0, UINT64_C(0xffff'0000), 0, 0, 0, UINT64_C(0xffff'0000)};
-alignas(64) inline constexpr std::array<std::uint64_t, 8> fallback48_mask_hi32{
-    0, 0, 0, UINT64_C(0x0000'ffff'0000'0000),
-    0, 0, 0, UINT64_C(0x0000'ffff'0000'0000)};
-
-#endif
 
 #endif
 
@@ -317,20 +283,10 @@ public:
     const __m512i index{
         _mm512_load_si512(avx512::packing_detail::pack48_index8.data())};
     return _mm512_permutexvar_epi8(index, x);
-#elif defined(__AVX512BW__)
+#else
     const __m512i index{
         _mm512_load_si512(avx512::packing_detail::pack48_word_index.data())};
     return _mm512_permutexvar_epi16(index, x);
-#else
-    using namespace avx512::packing_detail;
-    const __m512i index_a{_mm512_load_si512(fallback48_pack_a_index.data())};
-    const __m512i index_b{_mm512_load_si512(fallback48_pack_b_index.data())};
-    const __m512i shift{_mm512_load_si512(fallback48_pack_shift.data())};
-    const __m512i a{_mm512_permutexvar_epi64(index_a, x)};
-    const __m512i b{_mm512_permutexvar_epi64(index_b, x)};
-    const __m512i high{_mm512_slli_epi64(_mm512_srlv_epi64(b, shift), 48)};
-    const __m512i mask{_mm512_set1_epi64(fallback48_value_mask)};
-    return _mm512_or_si512(_mm512_and_si512(a, mask), high);
 #endif
   }
 
@@ -340,37 +296,12 @@ public:
         _mm512_load_si512(avx512::packing_detail::unpack48_index8.data())};
     const __mmask64 keep_mask{avx512::packing_detail::unpack48_keep_mask64};
     return _mm512_maskz_permutexvar_epi8(keep_mask, index, x);
-#elif defined(__AVX512BW__)
+#else
     const __m512i index{
         _mm512_load_si512(avx512::packing_detail::unpack48_word_index.data())};
     const __mmask32 keep_mask{
         avx512::packing_detail::unpack48_word_keep_mask32};
     return _mm512_maskz_permutexvar_epi16(keep_mask, index, x);
-#else
-    using namespace avx512::packing_detail;
-    const __m512i low_index{
-        _mm512_load_si512(fallback48_unpack_low_index.data())};
-    const __m512i t0_index{
-        _mm512_load_si512(fallback48_unpack_t0_index.data())};
-    const __m512i t1_index{
-        _mm512_load_si512(fallback48_unpack_t1_index.data())};
-    const __m512i t2_index{
-        _mm512_load_si512(fallback48_unpack_t2_index.data())};
-    const __m512i mask{_mm512_set1_epi64(fallback48_value_mask)};
-    const __m512i mask_hi16{_mm512_load_si512(fallback48_mask_hi16.data())};
-    const __m512i mask_hi32{_mm512_load_si512(fallback48_mask_hi32.data())};
-    const __m512i low{
-        _mm512_and_si512(_mm512_permutexvar_epi64(low_index, x), mask)};
-    const __m512i t0{
-        _mm512_srli_epi64(_mm512_permutexvar_epi64(t0_index, x), 48)};
-    const __m512i t1{_mm512_and_si512(
-        _mm512_srli_epi64(_mm512_permutexvar_epi64(t1_index, x), 32),
-        mask_hi16)};
-    const __m512i t2{_mm512_and_si512(
-        _mm512_srli_epi64(_mm512_permutexvar_epi64(t2_index, x), 16),
-        mask_hi32)};
-    const __m512i high{_mm512_or_si512(_mm512_or_si512(t0, t1), t2)};
-    return _mm512_mask_blend_epi64(0x88, low, high);
 #endif
   }
 
