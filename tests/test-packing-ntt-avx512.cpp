@@ -4,8 +4,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <random>
+#include <span>
 #include <type_traits>
 #include <vector>
 
@@ -168,7 +168,7 @@ template <class packing_type>
 void pack_storage(std::byte *const dst, const std::uint64_t *const src,
                   const std::uint64_t count) {
   if constexpr (std::is_void_v<packing_type>) {
-    std::memcpy(dst, src, count * sizeof(std::uint64_t));
+    std::ranges::copy(std::as_bytes(std::span{src, count}), dst);
   } else {
     packing_type::pack(dst, src, count);
   }
@@ -178,7 +178,8 @@ template <class packing_type>
 void unpack_storage(std::uint64_t *const dst, const std::byte *const src,
                     const std::uint64_t count) {
   if constexpr (std::is_void_v<packing_type>) {
-    std::memcpy(dst, src, count * sizeof(std::uint64_t));
+    std::ranges::copy(std::span{src, count * sizeof(std::uint64_t)},
+                      std::as_writable_bytes(std::span{dst, count}).begin());
   } else {
     packing_type::unpack(dst, src, count);
   }

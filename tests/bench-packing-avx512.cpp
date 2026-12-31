@@ -9,8 +9,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <new>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -262,7 +262,7 @@ void run_size(const std::uint64_t log2, const std::uint64_t count,
               const std::uint64_t repetitions) {
   const std::uint64_t max_bytes{count * 8};
   AlignedBuffer buffer{max_bytes};
-  std::memset(buffer.data(), 0x5a, buffer.size());
+  std::ranges::fill(std::span{buffer.data(), buffer.size()}, std::byte{0x5a});
 
   // Read-only passes consume the accumulator as a volatile asm input with a
   // memory clobber: this prevents hoisting or canceling repeated passes while

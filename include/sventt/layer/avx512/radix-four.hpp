@@ -4,9 +4,10 @@
 #ifndef SVENTT_LAYER_AVX512_RADIX_FOUR_HPP_INCLUDED
 #define SVENTT_LAYER_AVX512_RADIX_FOUR_HPP_INCLUDED
 
+#include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <stdexcept>
 #include <type_traits>
 #include <vector>
@@ -124,14 +125,13 @@ class RadixFourAVX512Layer {
           lanes[i] = values[base + i];
         }
 
-        alignas(64) std::byte bytes[64]{};
-        twiddle_packing_type::store_vector(bytes, avx512::load(lanes));
-        for (std::uint64_t byte{};
-             byte < twiddle_packing_type::vector_packed_bytes;
-             byte += sizeof(std::uint64_t)) {
-          std::uint64_t word;
-          std::memcpy(&word, &bytes[byte], sizeof(word));
-          aux.push_back(word);
+        alignas(64) std::array<std::byte, 64> bytes{};
+        twiddle_packing_type::store_vector(bytes.data(), avx512::load(lanes));
+        constexpr std::uint64_t word_count{
+            twiddle_packing_type::vector_packed_bytes / sizeof(std::uint64_t)};
+        const auto words{std::bit_cast<std::array<std::uint64_t, 8>>(bytes)};
+        for (std::uint64_t word{}; word < word_count; ++word) {
+          aux.push_back(words[word]);
         }
       }
     }
