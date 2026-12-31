@@ -258,6 +258,16 @@ void verify_packed_radix_four_layers(const std::uint64_t seed) {
       reinterpret_cast<const std::uint64_t *>(packed_input.data()));
   unpack_storage<column_packing_type>(output.data(), packed_output.data(), m);
   EXPECT_EQ(output, expected_inverse);
+
+  std::vector<std::byte> inplace_input{packed_input};
+  ntt.compute_forward(reinterpret_cast<std::uint64_t *>(inplace_input.data()));
+  unpack_storage<column_packing_type>(output.data(), inplace_input.data(), m);
+  EXPECT_EQ(output, expected_forward);
+
+  inplace_input = packed_input;
+  ntt.compute_inverse(reinterpret_cast<std::uint64_t *>(inplace_input.data()));
+  unpack_storage<column_packing_type>(output.data(), inplace_input.data(), m);
+  EXPECT_EQ(output, expected_inverse);
 }
 
 template <class modulus_type, class modmul_type, class column_packing_type,
@@ -300,6 +310,16 @@ void verify_packed_lazy_radix_four_layers(const std::uint64_t seed) {
       reinterpret_cast<std::uint64_t *>(packed_output.data()),
       reinterpret_cast<const std::uint64_t *>(packed_input.data()));
   unpack_storage<column_packing_type>(output.data(), packed_output.data(), m);
+  EXPECT_EQ(output, expected_inverse);
+
+  std::vector<std::byte> inplace_input{packed_input};
+  ntt.compute_forward(reinterpret_cast<std::uint64_t *>(inplace_input.data()));
+  unpack_storage<column_packing_type>(output.data(), inplace_input.data(), m);
+  EXPECT_EQ(output, expected_forward);
+
+  inplace_input = packed_input;
+  ntt.compute_inverse(reinterpret_cast<std::uint64_t *>(inplace_input.data()));
+  unpack_storage<column_packing_type>(output.data(), inplace_input.data(), m);
   EXPECT_EQ(output, expected_inverse);
 }
 
