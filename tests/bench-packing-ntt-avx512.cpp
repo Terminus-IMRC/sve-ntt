@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <bit>
 #include <chrono>
+#include <cinttypes>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -104,10 +105,9 @@ measurement measure(const pass_type &pass, const std::uint64_t target_ns,
 
 void report(const char *const label, const char *const variant,
             const std::uint64_t m, const measurement &result) {
-  std::printf("%-4s %-15s m=%7llu median=%12.2f ns %9.3f us %8.3f Gval/s "
-              "cv=%6.2f%%\n",
-              label, variant, static_cast<unsigned long long>(m),
-              result.median_ns, result.median_ns / 1000,
+  std::printf("%-4s %-15s m=%7" PRIu64
+              " median=%12.2f ns %9.3f us %8.3f Gval/s cv=%6.2f%%\n",
+              label, variant, m, result.median_ns, result.median_ns / 1000,
               static_cast<double>(m) / result.median_ns, result.cv_percent);
 }
 
@@ -186,9 +186,8 @@ void run_size(const char *const label, const std::uint64_t repetitions) {
   packing_type::unpack(packed_result.data(), packed_out.data(), m);
   for (std::uint64_t i{}; i < m; ++i) {
     if (out_normal[i] % N != packed_result[i] % N) {
-      std::fprintf(stderr, "Mismatch at m=%llu index=%llu\n",
-                   static_cast<unsigned long long>(m),
-                   static_cast<unsigned long long>(i));
+      std::fprintf(stderr, "Mismatch at m=%" PRIu64 " index=%" PRIu64 "\n", m,
+                   i);
       std::exit(1);
     }
   }
@@ -242,9 +241,9 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
-  std::printf("Packing NTT/convolution I/O benchmark (medians over "
-              "%llu repetitions)\n",
-              static_cast<unsigned long long>(repetitions));
+  std::printf("Packing NTT/convolution I/O benchmark (medians over %" PRIu64
+              " repetitions)\n",
+              repetitions);
   run_config<sventt::Packing56AVX512, modulus_52_type,
              sventt::PAdic64AVX512IFMA<modulus_52_type>>("P52", repetitions,
                                                          max_log2);

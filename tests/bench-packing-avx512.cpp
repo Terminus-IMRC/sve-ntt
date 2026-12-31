@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cinttypes>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -250,10 +251,10 @@ void report(const std::uint64_t log2, const std::uint64_t count,
   const double bytes{static_cast<double>(count * bytes_per_value)};
   const double gbps{bytes / result.median_ns};
   const double gvalues{static_cast<double>(count) / result.median_ns};
-  std::printf("%2llu %11llu %-15s %10.0f %12.1f %9.2f %10.3f %7.2f%%\n",
-              static_cast<unsigned long long>(log2),
-              static_cast<unsigned long long>(count), variant, bytes,
-              result.median_ns, gbps, gvalues, result.cv_percent);
+  std::printf("%2" PRIu64 " %11" PRIu64
+              " %-15s %10.0f %12.1f %9.2f %10.3f %7.2f%%\n",
+              log2, count, variant, bytes, result.median_ns, gbps, gvalues,
+              result.cv_percent);
 }
 
 void run_size(const std::uint64_t log2, const std::uint64_t count,
