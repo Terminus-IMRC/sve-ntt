@@ -32,8 +32,6 @@ backends.
 - Do not introduce a generic backend tag/traits abstraction for layers.
   Each ISA gets separate classes (for example `RadixTwoSVE...`,
   `RadixTwoAVX512...`, `RadixTwoASIMD...`).
-- Do not add C++ concepts for layer interfaces. Rely on template instantiation
-  errors at call sites and on tests.
 - Preserve existing SVE class names and behavior. SVE and ASIMD can coexist in
   one AArch64 translation unit;
 do not use exclusive `#elif` selection for
