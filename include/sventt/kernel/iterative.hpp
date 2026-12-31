@@ -10,12 +10,15 @@
 #include <utility>
 #include <vector>
 
+#include "sventt/options.hpp"
 #include "sventt/vector.hpp"
 
 namespace sventt {
 
+namespace detail {
+
 template <class modulus_type_, std::uint64_t m, class... layer_types>
-class IterativeNTT {
+class IterativeNTTImpl {
 
 public:
   using modulus_type = modulus_type_;
@@ -104,6 +107,36 @@ public:
   static void compute_inverse(std::uint64_t *const dst, const std::byte *&aux) {
     compute_inverse_helper<layer_types...>(dst, aux);
   }
+};
+
+template <class modulus_type_, std::uint64_t m, class layers_type>
+struct IterativeNTTImplSelector;
+
+template <class modulus_type_, std::uint64_t m, class... layer_types>
+struct IterativeNTTImplSelector<modulus_type_, m, TypeList<layer_types...>> {
+  using type = IterativeNTTImpl<modulus_type_, m, layer_types...>;
+};
+
+template <auto Options>
+using IterativeNTTBase = typename IterativeNTTImplSelector<
+    option_type_t<Options, option_key::ModulusType>,
+    option_value<Options, option_key::TransformLength>,
+    option_type_t<Options, option_key::Layers>>::type;
+
+} // namespace detail
+
+struct IterativeNTT : option::IterativeNTTMixin {
+
+  template <auto Options = OptionSet{}>
+  class Layer : public detail::IterativeNTTBase<Options> {
+
+    static_assert(validate_options_v<Options, IterativeNTT::option_keys>,
+                  "invalid option passed to IterativeNTT");
+
+    static_assert(
+        detail::is_type_list_v<option_type_t<Options, option_key::Layers>>,
+        "Layers option must be a type list");
+  };
 };
 
 } // namespace sventt

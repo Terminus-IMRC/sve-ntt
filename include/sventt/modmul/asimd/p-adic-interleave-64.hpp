@@ -9,6 +9,7 @@
 
 #include "sventt/common/asimd.hpp"
 #include "sventt/modmul/asimd/modular.hpp"
+#include "sventt/options.hpp"
 
 namespace sventt {
 
@@ -51,9 +52,8 @@ public:
     return bp;
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode = PrecomputeMode::exact>
   static uint64x2_t precompute(const uint64x2_t b) noexcept {
-    (void)do_correction;
     return b;
   }
 

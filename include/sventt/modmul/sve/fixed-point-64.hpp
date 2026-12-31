@@ -8,6 +8,8 @@
 
 #include <arm_sve.h>
 
+#include "sventt/options.hpp"
+
 namespace sventt {
 
 template <class modulus_type_> class FixedPoint64SVE {
@@ -27,13 +29,13 @@ public:
 
   static svuint64_t from_montgomery(const svuint64_t b) noexcept { return b; }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode mode = PrecomputeMode::exact>
   static std::uint64_t precompute(const std::uint64_t b) {
     const svbool_t pfirst{svptrue_pat_b64(SV_VL1)};
-    return svlastb(pfirst, precompute<do_correction>(svdup_u64(b)));
+    return svlastb(pfirst, precompute<mode>(svdup_u64(b)));
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode mode = PrecomputeMode::exact>
   static svuint64_t precompute(const svuint64_t b) {
     constexpr std::uint64_t N{modulus_type::get_modulus()};
     constexpr typename modulus_type::shoup_inverse_type N_inv{
@@ -43,7 +45,7 @@ public:
     svuint64_t bp;
     bp = svmulh_x(ptrue, b, N_inv.modulus_inverse_lo);
     bp = svmla_x(ptrue, bp, b, N_inv.modulus_inverse_hi);
-    if constexpr (do_correction) {
+    if constexpr (mode == PrecomputeMode::exact) {
       /* Increment bp if (bp N mod 2^e) + N <= 0. */
       bp = svadd_x(ptrue, bp,
                    svlsr_x(ptrue, svmad_x(ptrue, bp, svdup_u64(N), N - 1), 63));
@@ -67,9 +69,9 @@ public:
     return svadd_x(ptrue, hi, svsel(nonzero, svdup_u64(1), zero));
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode mode = PrecomputeMode::exact>
   static svuint64_t multiply(const svuint64_t a, const svuint64_t b) {
-    return multiply(a, b, precompute<do_correction>(b));
+    return multiply(a, b, precompute<mode>(b));
   }
 
   static svuint64_t multiply(const svuint64_t a, const svuint64_t b,

@@ -151,7 +151,7 @@ static std::uint64_t calculate_gaussian_polynomial_coefficient(
     const ntt_type &ntt) {
   using modulus_type = ntt_type::modulus_type;
   using modmul_type = sventt::PAdic64SVE<modulus_type>;
-  const bool allocate_huge_pages{false};
+  constexpr sventt::MemoryOption memory_option{sventt::MemoryOption::normal};
 
   const svbool_t ptrue{svptrue_b8()};
 
@@ -170,7 +170,7 @@ static std::uint64_t calculate_gaussian_polynomial_coefficient(
 
   GaussianPolynomialNumerator<modulus_type> numerator(n, k);
 
-  sventt::PageMemory<std::uint64_t> denominator(ntt_size, allocate_huge_pages);
+  sventt::PageMemory<std::uint64_t> denominator(ntt_size, memory_option);
   calculate_q_pochhammer<modulus_type>(
       denominator | std::views::drop(chunk_size), k);
   ntt.compute_forward(denominator.data());
@@ -179,7 +179,7 @@ static std::uint64_t calculate_gaussian_polynomial_coefficient(
   }
 
   sventt::PageMemory<std::uint64_t> denominator_inverse(ntt_size,
-                                                        allocate_huge_pages);
+                                                        memory_option);
   {
     RestrictedPartition<modulus_type> partition(k);
     for (std::uint64_t i{}; i < chunk_size; ++i) {
@@ -192,7 +192,7 @@ static std::uint64_t calculate_gaussian_polynomial_coefficient(
     denominator_inverse[i] = modmul_type::to_montgomery(denominator_inverse[i]);
   }
 
-  sventt::PageMemory<std::uint64_t> coefficients(ntt_size, allocate_huge_pages);
+  sventt::PageMemory<std::uint64_t> coefficients(ntt_size, memory_option);
   for (std::uint64_t i{}; i < d; i += chunk_size) {
     numerator.subtract_next(coefficients.data(), chunk_size);
 

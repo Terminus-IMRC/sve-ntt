@@ -13,6 +13,7 @@
 #include "sventt/common/avx512.hpp"
 #include "sventt/modmul/avx512/fixed-point-64.hpp"
 #include "sventt/modmul/avx512/modular.hpp"
+#include "sventt/options.hpp"
 
 namespace sventt {
 
@@ -48,16 +49,14 @@ public:
 
   static __m512i from_montgomery(const __m512i b) noexcept { return b; }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode = PrecomputeMode::exact>
   static std::uint64_t precompute(const std::uint64_t b) noexcept {
-    (void)do_correction;
     return static_cast<std::uint64_t>(
         (static_cast<unsigned __int128>(b) << avx512::ifma_bits) / N);
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode = PrecomputeMode::exact>
   static __m512i precompute(const __m512i b) noexcept {
-    (void)do_correction;
     if constexpr (N > (UINT64_C(1) << 12)) {
       /*
        * N_inv = floor((2^128 - 1) / N). For N > 2^12, N_inv_hi fits in 52
@@ -83,11 +82,11 @@ public:
       return _mm512_srli_epi64(bp, 64 - avx512::ifma_bits);
     } else {
       /*
-       * FixedPoint64AVX512::precompute<true> returns floor(b * 2^64 / N).
-       * Shifting right by 12 yields floor(b * 2^52 / N) exactly.
+       * FixedPoint64AVX512::precompute<PrecomputeMode::exact> returns floor(b *
+       * 2^64 / N). Shifting right by 12 yields floor(b * 2^52 / N) exactly.
        */
-      const __m512i bp{
-          FixedPoint64AVX512<modulus_type>::template precompute<true>(b)};
+      const __m512i bp{FixedPoint64AVX512<modulus_type>::template precompute<
+          PrecomputeMode::exact>(b)};
       return _mm512_srli_epi64(bp, 64 - avx512::ifma_bits);
     }
   }
@@ -113,9 +112,9 @@ public:
     return avx512::modular::subtract<N>(a, b);
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode mode = PrecomputeMode::exact>
   static __m512i multiply(const __m512i a, const __m512i b) noexcept {
-    return multiply(a, b, precompute<do_correction>(b));
+    return multiply(a, b, precompute<mode>(b));
   }
 
   /*

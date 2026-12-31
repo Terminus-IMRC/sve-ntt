@@ -16,14 +16,18 @@
 
 namespace {
 
-using modulus_62_type =
-    sventt::Modulus<UINT64_C(0x3a00'0000'0000'0001), UINT64_C(3)>;
-using modulus_62_non_friendly_type =
-    sventt::Modulus<UINT64_C(0x3a00'0000'0004'8001), UINT64_C(3)>;
-using modulus_63_type =
-    sventt::Modulus<UINT64_C(0x7fff'fff9'0000'0001), UINT64_C(3)>;
-using modulus_64_type =
-    sventt::Modulus<UINT64_C(0xffff'fc6e'8000'0001), UINT64_C(3)>;
+using modulus_62_type = sventt::Modulus::Layer<
+    sventt::Modulus::ModulusValue<UINT64_C(0x3a00'0000'0000'0001)> +
+    sventt::Modulus::Generator<UINT64_C(3)>>;
+using modulus_62_non_friendly_type = sventt::Modulus::Layer<
+    sventt::Modulus::ModulusValue<UINT64_C(0x3a00'0000'0004'8001)> +
+    sventt::Modulus::Generator<UINT64_C(3)>>;
+using modulus_63_type = sventt::Modulus::Layer<
+    sventt::Modulus::ModulusValue<UINT64_C(0x7fff'fff9'0000'0001)> +
+    sventt::Modulus::Generator<UINT64_C(3)>>;
+using modulus_64_type = sventt::Modulus::Layer<
+    sventt::Modulus::ModulusValue<UINT64_C(0xffff'fc6e'8000'0001)> +
+    sventt::Modulus::Generator<UINT64_C(3)>>;
 
 static_assert(sventt::lazy::supports_modulus<modulus_62_type>());
 static_assert(sventt::lazy::supports_modulus<modulus_62_non_friendly_type>());
@@ -59,10 +63,10 @@ template <class kernel_type> void verify_transform() {
   reference.compute_forward(ref_forward.data(), src.data());
   reference.compute_inverse(ref_inverse.data(), src.data());
 
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   ntt.compute_forward(dst.data(), src.data());
   ntt.compute_inverse(dst_inverse.data(), src.data());
-  const sventt::NTT<kernel_type> ntt_roundtrip{true, true, false};
+  const sventt::NTT<kernel_type> ntt_roundtrip{sventt::MemoryOption::normal};
   ntt_roundtrip.compute_forward(work.data());
   ntt_roundtrip.compute_inverse(work.data());
 
@@ -83,19 +87,25 @@ TEST(LazyCrossISA, Full64RejectedByTrait) {
 
 #ifdef __AVX512F__
 
-using lazy_fixed_avx512_62 = sventt::LazyFixedPoint64AVX512<modulus_62_type>;
-using lazy_padic_avx512_62 = sventt::LazyPAdic64AVX512<modulus_62_type>;
-using lazy_padic_avx512_63 = sventt::LazyPAdic64AVX512<modulus_63_type>;
-using lazy_interleave_avx512_62 =
-    sventt::LazyPAdicInterleave64AVX512<modulus_62_type>;
-using lazy_interleave_avx512_63 =
-    sventt::LazyPAdicInterleave64AVX512<modulus_63_type>;
+using lazy_fixed_avx512_62 = sventt::LazyFixedPoint64AVX512::Layer<
+    sventt::LazyFixedPoint64AVX512::ModulusType<modulus_62_type>>;
+using lazy_padic_avx512_62 = sventt::LazyPAdic64AVX512::Layer<
+    sventt::LazyPAdic64AVX512::ModulusType<modulus_62_type>>;
+using lazy_padic_avx512_63 = sventt::LazyPAdic64AVX512::Layer<
+    sventt::LazyPAdic64AVX512::ModulusType<modulus_63_type>>;
+using lazy_interleave_avx512_62 = sventt::LazyPAdicInterleave64AVX512::Layer<
+    sventt::LazyPAdicInterleave64AVX512::ModulusType<modulus_62_type>>;
+using lazy_interleave_avx512_63 = sventt::LazyPAdicInterleave64AVX512::Layer<
+    sventt::LazyPAdicInterleave64AVX512::ModulusType<modulus_63_type>>;
 
 static_assert(lazy_fixed_avx512_62::get_bound() == 2);
 static_assert(lazy_padic_avx512_63::get_bound() == 1);
 static_assert(
-    sventt::LazyRadixTwoAVX512Layer<lazy_padic_avx512_62, std::uint64_t{1} << 3,
-                                    std::uint64_t{1} << 3>::get_bound() == 2);
+    sventt::LazyRadixTwoAVX512::Layer<
+        sventt::LazyRadixTwoAVX512::ModularMultiplier<lazy_padic_avx512_62> +
+        sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 3> +
+        sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1}
+                                                << 3>>::get_bound() == 2);
 
 std::uint64_t lane_value_avx512(const __m512i x, const std::uint64_t lane) {
   alignas(64) std::array<std::uint64_t, 8> values;
@@ -140,8 +150,10 @@ template <class modmul_type> void verify_avx512_modmul() {
       EXPECT_LT(cn, N);
       EXPECT_EQ(c % N, expected);
       EXPECT_EQ(cn, c % N);
-      if constexpr (std::is_same_v<modmul_type, sventt::LazyFixedPoint64AVX512<
-                                                    modulus_type>>) {
+      if constexpr (std::is_same_v<modmul_type,
+                                   sventt::LazyFixedPoint64AVX512::Layer<
+                                       sventt::LazyFixedPoint64AVX512::
+                                           ModulusType<modulus_type>>>) {
         const unsigned __int128 exact{
             (static_cast<unsigned __int128>(bs[lane]) << 64) / N};
         EXPECT_EQ(bps[lane], static_cast<std::uint64_t>(exact));
@@ -241,81 +253,179 @@ template <class modmul_type> void verify_avx512_butterflies() {
   }
 }
 
-using avx512_r2_m256_padic62 = sventt::IterativeNTT<
-    modulus_62_type, std::uint64_t{1} << 8,
-    sventt::LazyRadixTwoAVX512Layer<lazy_padic_avx512_62, std::uint64_t{1} << 8,
-                                    std::uint64_t{1} << 8>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_padic_avx512_62, std::uint64_t{1} << 8,
-                                    std::uint64_t{1} << 7>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_padic_avx512_62, std::uint64_t{1} << 8,
-                                    std::uint64_t{1} << 6>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_padic_avx512_62, std::uint64_t{1} << 8,
-                                    std::uint64_t{1} << 5>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_padic_avx512_62, std::uint64_t{1} << 8,
-                                    std::uint64_t{1} << 4>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_padic_avx512_62, std::uint64_t{1} << 8,
-                                    std::uint64_t{1} << 3>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_padic_avx512_62, std::uint64_t{1} << 8,
-                                    std::uint64_t{1} << 2>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_padic_avx512_62, std::uint64_t{1} << 8,
-                                    std::uint64_t{1} << 1,
-                                    std::uint64_t{1} << 8>>;
+using avx512_r2_m256_padic62 = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_62_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{1} << 8> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_padic_avx512_62> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 8>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_padic_avx512_62> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 7>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_padic_avx512_62> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 6>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_padic_avx512_62> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 5>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_padic_avx512_62> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 4>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_padic_avx512_62> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 3>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_padic_avx512_62> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 2>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_padic_avx512_62> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 1> +
+            sventt::LazyRadixTwoAVX512::InverseFactor<std::uint64_t{1} << 8>>>>;
 
-using avx512_r4_m256_padic62 = sventt::IterativeNTT<
-    modulus_62_type, std::uint64_t{1} << 8,
-    sventt::LazyRadixFourAVX512Layer<
-        lazy_padic_avx512_62, std::uint64_t{1} << 8, std::uint64_t{1} << 8>,
-    sventt::LazyRadixFourAVX512Layer<
-        lazy_padic_avx512_62, std::uint64_t{1} << 8, std::uint64_t{1} << 6>,
-    sventt::LazyRadixFourAVX512Layer<
-        lazy_padic_avx512_62, std::uint64_t{1} << 8, std::uint64_t{1} << 4>,
-    sventt::LazyRadixFourAVX512Layer<
-        lazy_padic_avx512_62, std::uint64_t{1} << 8, std::uint64_t{1} << 2,
-        std::uint64_t{1} << 8>>;
+using avx512_r4_m256_padic62 = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_62_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{1} << 8> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixFourAVX512::Layer<
+            sventt::LazyRadixFourAVX512::ModularMultiplier<
+                lazy_padic_avx512_62> +
+            sventt::LazyRadixFourAVX512::TransformLength<std::uint64_t{1}
+                                                         << 8> +
+            sventt::LazyRadixFourAVX512::StageLength<std::uint64_t{1} << 8>>,
+        sventt::LazyRadixFourAVX512::Layer<
+            sventt::LazyRadixFourAVX512::ModularMultiplier<
+                lazy_padic_avx512_62> +
+            sventt::LazyRadixFourAVX512::TransformLength<std::uint64_t{1}
+                                                         << 8> +
+            sventt::LazyRadixFourAVX512::StageLength<std::uint64_t{1} << 6>>,
+        sventt::LazyRadixFourAVX512::Layer<
+            sventt::LazyRadixFourAVX512::ModularMultiplier<
+                lazy_padic_avx512_62> +
+            sventt::LazyRadixFourAVX512::TransformLength<std::uint64_t{1}
+                                                         << 8> +
+            sventt::LazyRadixFourAVX512::StageLength<std::uint64_t{1} << 4>>,
+        sventt::LazyRadixFourAVX512::Layer<
+            sventt::LazyRadixFourAVX512::ModularMultiplier<
+                lazy_padic_avx512_62> +
+            sventt::LazyRadixFourAVX512::TransformLength<std::uint64_t{1}
+                                                         << 8> +
+            sventt::LazyRadixFourAVX512::StageLength<std::uint64_t{1} << 2> +
+            sventt::LazyRadixFourAVX512::InverseFactor<std::uint64_t{1}
+                                                       << 8>>>>;
 
-using avx512_r8_m512_interleave62 =
-    sventt::IterativeNTT<modulus_62_type, std::uint64_t{1} << 9,
-                         sventt::LazyRadixEightAVX512Layer<
-                             lazy_interleave_avx512_62, std::uint64_t{1} << 9,
-                             std::uint64_t{1} << 9>,
-                         sventt::LazyRadixEightAVX512Layer<
-                             lazy_interleave_avx512_62, std::uint64_t{1} << 9,
-                             std::uint64_t{1} << 6>,
-                         sventt::LazyRadixEightAVX512Layer<
-                             lazy_interleave_avx512_62, std::uint64_t{1} << 9,
-                             std::uint64_t{1} << 3, std::uint64_t{1} << 9>>;
+using avx512_r8_m512_interleave62 = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_62_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{1} << 9> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixEightAVX512::Layer<
+            sventt::LazyRadixEightAVX512::ModularMultiplier<
+                lazy_interleave_avx512_62> +
+            sventt::LazyRadixEightAVX512::TransformLength<std::uint64_t{1}
+                                                          << 9> +
+            sventt::LazyRadixEightAVX512::StageLength<std::uint64_t{1} << 9>>,
+        sventt::LazyRadixEightAVX512::Layer<
+            sventt::LazyRadixEightAVX512::ModularMultiplier<
+                lazy_interleave_avx512_62> +
+            sventt::LazyRadixEightAVX512::TransformLength<std::uint64_t{1}
+                                                          << 9> +
+            sventt::LazyRadixEightAVX512::StageLength<std::uint64_t{1} << 6>>,
+        sventt::LazyRadixEightAVX512::Layer<
+            sventt::LazyRadixEightAVX512::ModularMultiplier<
+                lazy_interleave_avx512_62> +
+            sventt::LazyRadixEightAVX512::TransformLength<std::uint64_t{1}
+                                                          << 9> +
+            sventt::LazyRadixEightAVX512::StageLength<std::uint64_t{1} << 3> +
+            sventt::LazyRadixEightAVX512::InverseFactor<std::uint64_t{1}
+                                                        << 9>>>>;
 
-using avx512_63_r2_m64_padic = sventt::IterativeNTT<
-    modulus_63_type, std::uint64_t{1} << 6,
-    sventt::LazyRadixTwoAVX512Layer<lazy_padic_avx512_63, std::uint64_t{1} << 6,
-                                    std::uint64_t{1} << 6>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_padic_avx512_63, std::uint64_t{1} << 6,
-                                    std::uint64_t{1} << 5>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_padic_avx512_63, std::uint64_t{1} << 6,
-                                    std::uint64_t{1} << 4>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_padic_avx512_63, std::uint64_t{1} << 6,
-                                    std::uint64_t{1} << 3>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_padic_avx512_63, std::uint64_t{1} << 6,
-                                    std::uint64_t{1} << 2>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_padic_avx512_63, std::uint64_t{1} << 6,
-                                    std::uint64_t{1} << 1,
-                                    std::uint64_t{1} << 6>>;
+using avx512_63_r2_m64_padic = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_63_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{1} << 6> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_padic_avx512_63> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 6>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_padic_avx512_63> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 5>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_padic_avx512_63> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 4>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_padic_avx512_63> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 3>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_padic_avx512_63> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 2>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_padic_avx512_63> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 1> +
+            sventt::LazyRadixTwoAVX512::InverseFactor<std::uint64_t{1} << 6>>>>;
 
-using avx512_r2_m64_fixed62 = sventt::IterativeNTT<
-    modulus_62_type, std::uint64_t{1} << 6,
-    sventt::LazyRadixTwoAVX512Layer<lazy_fixed_avx512_62, std::uint64_t{1} << 6,
-                                    std::uint64_t{1} << 6>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_fixed_avx512_62, std::uint64_t{1} << 6,
-                                    std::uint64_t{1} << 5>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_fixed_avx512_62, std::uint64_t{1} << 6,
-                                    std::uint64_t{1} << 4>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_fixed_avx512_62, std::uint64_t{1} << 6,
-                                    std::uint64_t{1} << 3>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_fixed_avx512_62, std::uint64_t{1} << 6,
-                                    std::uint64_t{1} << 2>,
-    sventt::LazyRadixTwoAVX512Layer<lazy_fixed_avx512_62, std::uint64_t{1} << 6,
-                                    std::uint64_t{1} << 1,
-                                    std::uint64_t{1} << 6>>;
+using avx512_r2_m64_fixed62 = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_62_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{1} << 6> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_fixed_avx512_62> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 6>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_fixed_avx512_62> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 5>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_fixed_avx512_62> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 4>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_fixed_avx512_62> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 3>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_fixed_avx512_62> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 2>>,
+        sventt::LazyRadixTwoAVX512::Layer<
+            sventt::LazyRadixTwoAVX512::ModularMultiplier<
+                lazy_fixed_avx512_62> +
+            sventt::LazyRadixTwoAVX512::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoAVX512::StageLength<std::uint64_t{1} << 1> +
+            sventt::LazyRadixTwoAVX512::InverseFactor<std::uint64_t{1} << 6>>>>;
 
 TEST(LazyAVX512, ModmulAndBounds) {
   verify_avx512_modmul<lazy_fixed_avx512_62>();
@@ -350,17 +460,23 @@ TEST(LazyAVX512, RadixTwoM64Fixed) {
 
 #ifdef __ARM_FEATURE_SVE
 
-using lazy_fixed_sve_62 = sventt::LazyFixedPoint64SVE<modulus_62_type>;
-using lazy_padic_sve_62 = sventt::LazyPAdic64SVE<modulus_62_type>;
-using lazy_padic_sve_63 = sventt::LazyPAdic64SVE<modulus_63_type>;
-using lazy_padic_sve_62_nf =
-    sventt::LazyPAdic64SVE<modulus_62_non_friendly_type>;
+using lazy_fixed_sve_62 = sventt::LazyFixedPoint64SVE::Layer<
+    sventt::LazyFixedPoint64SVE::ModulusType<modulus_62_type>>;
+using lazy_padic_sve_62 = sventt::LazyPAdic64SVE::Layer<
+    sventt::LazyPAdic64SVE::ModulusType<modulus_62_type>>;
+using lazy_padic_sve_63 = sventt::LazyPAdic64SVE::Layer<
+    sventt::LazyPAdic64SVE::ModulusType<modulus_63_type>>;
+using lazy_padic_sve_62_nf = sventt::LazyPAdic64SVE::Layer<
+    sventt::LazyPAdic64SVE::ModulusType<modulus_62_non_friendly_type>>;
 
 static_assert(lazy_fixed_sve_62::get_bound() == 2);
 static_assert(lazy_padic_sve_63::get_bound() == 1);
 static_assert(
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_62, std::uint64_t{1} << 3,
-                                 std::uint64_t{1} << 3>::get_bound() == 2);
+    sventt::LazyRadixTwoSVE::Layer<
+        sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_62> +
+        sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 3> +
+        sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1}
+                                             << 3>>::get_bound() == 2);
 
 std::uint64_t lane_value_sve(const svuint64_t x, const std::uint64_t lane) {
   alignas(64) std::array<std::uint64_t, 8> values{};
@@ -408,7 +524,9 @@ template <class modmul_type> void verify_sve_modmul() {
       EXPECT_EQ(c % N, expected);
       EXPECT_EQ(cn, c % N);
       if constexpr (std::is_same_v<modmul_type,
-                                   sventt::LazyFixedPoint64SVE<modulus_type>>) {
+                                   sventt::LazyFixedPoint64SVE::Layer<
+                                       sventt::LazyFixedPoint64SVE::ModulusType<
+                                           modulus_type>>>) {
         const unsigned __int128 exact{
             (static_cast<unsigned __int128>(bs[lane]) << 64) / N};
         EXPECT_EQ(bps[lane], static_cast<std::uint64_t>(exact));
@@ -510,91 +628,173 @@ template <class modmul_type> void verify_sve_butterflies() {
   }
 }
 
-using sve_r2_m256_padic62 = sventt::IterativeNTT<
-    modulus_62_type, std::uint64_t{1} << 8,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_62, std::uint64_t{1} << 8,
-                                 std::uint64_t{1} << 8>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_62, std::uint64_t{1} << 8,
-                                 std::uint64_t{1} << 7>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_62, std::uint64_t{1} << 8,
-                                 std::uint64_t{1} << 6>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_62, std::uint64_t{1} << 8,
-                                 std::uint64_t{1} << 5>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_62, std::uint64_t{1} << 8,
-                                 std::uint64_t{1} << 4>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_62, std::uint64_t{1} << 8,
-                                 std::uint64_t{1} << 3>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_62, std::uint64_t{1} << 8,
-                                 std::uint64_t{1} << 2>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_62, std::uint64_t{1} << 8,
-                                 std::uint64_t{1} << 1, std::uint64_t{1} << 8>>;
+using sve_r2_m256_padic62 = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_62_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{1} << 8> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_62> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 8>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_62> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 7>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_62> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 6>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_62> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 5>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_62> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 4>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_62> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 3>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_62> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 2>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_62> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 1> +
+            sventt::LazyRadixTwoSVE::InverseFactor<std::uint64_t{1} << 8>>>>;
 
-using sve_r4_m256_padic62 = sventt::IterativeNTT<
-    modulus_62_type, std::uint64_t{1} << 8,
-    sventt::LazyRadixFourSVELayer<lazy_padic_sve_62, std::uint64_t{1} << 8,
-                                  std::uint64_t{1} << 8>,
-    sventt::LazyRadixFourSVELayer<lazy_padic_sve_62, std::uint64_t{1} << 8,
-                                  std::uint64_t{1} << 6>,
-    sventt::LazyRadixFourSVELayer<lazy_padic_sve_62, std::uint64_t{1} << 8,
-                                  std::uint64_t{1} << 4>,
-    sventt::LazyRadixFourSVELayer<lazy_padic_sve_62, std::uint64_t{1} << 8,
-                                  std::uint64_t{1} << 2,
-                                  std::uint64_t{1} << 8>>;
+using sve_r4_m256_padic62 = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_62_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{1} << 8> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixFourSVE::Layer<
+            sventt::LazyRadixFourSVE::ModularMultiplier<lazy_padic_sve_62> +
+            sventt::LazyRadixFourSVE::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixFourSVE::StageLength<std::uint64_t{1} << 8>>,
+        sventt::LazyRadixFourSVE::Layer<
+            sventt::LazyRadixFourSVE::ModularMultiplier<lazy_padic_sve_62> +
+            sventt::LazyRadixFourSVE::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixFourSVE::StageLength<std::uint64_t{1} << 6>>,
+        sventt::LazyRadixFourSVE::Layer<
+            sventt::LazyRadixFourSVE::ModularMultiplier<lazy_padic_sve_62> +
+            sventt::LazyRadixFourSVE::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixFourSVE::StageLength<std::uint64_t{1} << 4>>,
+        sventt::LazyRadixFourSVE::Layer<
+            sventt::LazyRadixFourSVE::ModularMultiplier<lazy_padic_sve_62> +
+            sventt::LazyRadixFourSVE::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixFourSVE::StageLength<std::uint64_t{1} << 2> +
+            sventt::LazyRadixFourSVE::InverseFactor<std::uint64_t{1} << 8>>>>;
 
-using sve_r8_m512_padic62 = sventt::IterativeNTT<
-    modulus_62_type, std::uint64_t{1} << 9,
-    sventt::LazyRadixEightSVELayer<lazy_padic_sve_62, std::uint64_t{1} << 9,
-                                   std::uint64_t{1} << 9>,
-    sventt::LazyRadixEightSVELayer<lazy_padic_sve_62, std::uint64_t{1} << 9,
-                                   std::uint64_t{1} << 6>,
-    sventt::LazyRadixEightSVELayer<lazy_padic_sve_62, std::uint64_t{1} << 9,
-                                   std::uint64_t{1} << 3,
-                                   std::uint64_t{1} << 9>>;
+using sve_r8_m512_padic62 = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_62_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{1} << 9> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixEightSVE::Layer<
+            sventt::LazyRadixEightSVE::ModularMultiplier<lazy_padic_sve_62> +
+            sventt::LazyRadixEightSVE::TransformLength<std::uint64_t{1} << 9> +
+            sventt::LazyRadixEightSVE::StageLength<std::uint64_t{1} << 9>>,
+        sventt::LazyRadixEightSVE::Layer<
+            sventt::LazyRadixEightSVE::ModularMultiplier<lazy_padic_sve_62> +
+            sventt::LazyRadixEightSVE::TransformLength<std::uint64_t{1} << 9> +
+            sventt::LazyRadixEightSVE::StageLength<std::uint64_t{1} << 6>>,
+        sventt::LazyRadixEightSVE::Layer<
+            sventt::LazyRadixEightSVE::ModularMultiplier<lazy_padic_sve_62> +
+            sventt::LazyRadixEightSVE::TransformLength<std::uint64_t{1} << 9> +
+            sventt::LazyRadixEightSVE::StageLength<std::uint64_t{1} << 3> +
+            sventt::LazyRadixEightSVE::InverseFactor<std::uint64_t{1} << 9>>>>;
 
-using sve_63_r2_m64_padic = sventt::IterativeNTT<
-    modulus_63_type, std::uint64_t{1} << 6,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_63, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 6>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_63, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 5>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_63, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 4>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_63, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 3>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_63, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 2>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_63, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 1, std::uint64_t{1} << 6>>;
+using sve_63_r2_m64_padic = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_63_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{1} << 6> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_63> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 6>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_63> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 5>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_63> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 4>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_63> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 3>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_63> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 2>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_63> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 1> +
+            sventt::LazyRadixTwoSVE::InverseFactor<std::uint64_t{1} << 6>>>>;
 
-using sve_r2_m64_fixed62 = sventt::IterativeNTT<
-    modulus_62_type, std::uint64_t{1} << 6,
-    sventt::LazyRadixTwoSVELayer<lazy_fixed_sve_62, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 6>,
-    sventt::LazyRadixTwoSVELayer<lazy_fixed_sve_62, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 5>,
-    sventt::LazyRadixTwoSVELayer<lazy_fixed_sve_62, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 4>,
-    sventt::LazyRadixTwoSVELayer<lazy_fixed_sve_62, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 3>,
-    sventt::LazyRadixTwoSVELayer<lazy_fixed_sve_62, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 2>,
-    sventt::LazyRadixTwoSVELayer<lazy_fixed_sve_62, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 1, std::uint64_t{1} << 6>>;
+using sve_r2_m64_fixed62 = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_62_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{1} << 6> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_fixed_sve_62> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 6>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_fixed_sve_62> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 5>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_fixed_sve_62> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 4>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_fixed_sve_62> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 3>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_fixed_sve_62> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 2>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_fixed_sve_62> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 1> +
+            sventt::LazyRadixTwoSVE::InverseFactor<std::uint64_t{1} << 6>>>>;
 
-using sve_r2_m64_padic_nf = sventt::IterativeNTT<
-    modulus_62_non_friendly_type, std::uint64_t{1} << 6,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_62_nf, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 6>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_62_nf, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 5>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_62_nf, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 4>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_62_nf, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 3>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_62_nf, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 2>,
-    sventt::LazyRadixTwoSVELayer<lazy_padic_sve_62_nf, std::uint64_t{1} << 6,
-                                 std::uint64_t{1} << 1, std::uint64_t{1} << 6>>;
+using sve_r2_m64_padic_nf = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_62_non_friendly_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{1} << 6> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_62_nf> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 6>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_62_nf> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 5>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_62_nf> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 4>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_62_nf> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 3>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_62_nf> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 2>>,
+        sventt::LazyRadixTwoSVE::Layer<
+            sventt::LazyRadixTwoSVE::ModularMultiplier<lazy_padic_sve_62_nf> +
+            sventt::LazyRadixTwoSVE::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoSVE::StageLength<std::uint64_t{1} << 1> +
+            sventt::LazyRadixTwoSVE::InverseFactor<std::uint64_t{1} << 6>>>>;
 
 TEST(LazySVE, ModmulAndBounds) {
   verify_sve_modmul<lazy_fixed_sve_62>();
@@ -620,21 +820,27 @@ TEST(LazySVE, RadixTwoM64PadicNonFriendly) {
 
 #ifdef __ARM_NEON
 
-using lazy_fixed_asimd_62 = sventt::LazyFixedPoint64ASIMD<modulus_62_type>;
-using lazy_padic_asimd_62 = sventt::LazyPAdic64ASIMD<modulus_62_type>;
-using lazy_padic_asimd_62_nf =
-    sventt::LazyPAdic64ASIMD<modulus_62_non_friendly_type>;
-using lazy_padic_asimd_63 = sventt::LazyPAdic64ASIMD<modulus_63_type>;
-using lazy_interleave_asimd_62 =
-    sventt::LazyPAdicInterleave64ASIMD<modulus_62_type>;
-using lazy_interleave_asimd_63 =
-    sventt::LazyPAdicInterleave64ASIMD<modulus_63_type>;
+using lazy_fixed_asimd_62 = sventt::LazyFixedPoint64ASIMD::Layer<
+    sventt::LazyFixedPoint64ASIMD::ModulusType<modulus_62_type>>;
+using lazy_padic_asimd_62 = sventt::LazyPAdic64ASIMD::Layer<
+    sventt::LazyPAdic64ASIMD::ModulusType<modulus_62_type>>;
+using lazy_padic_asimd_62_nf = sventt::LazyPAdic64ASIMD::Layer<
+    sventt::LazyPAdic64ASIMD::ModulusType<modulus_62_non_friendly_type>>;
+using lazy_padic_asimd_63 = sventt::LazyPAdic64ASIMD::Layer<
+    sventt::LazyPAdic64ASIMD::ModulusType<modulus_63_type>>;
+using lazy_interleave_asimd_62 = sventt::LazyPAdicInterleave64ASIMD::Layer<
+    sventt::LazyPAdicInterleave64ASIMD::ModulusType<modulus_62_type>>;
+using lazy_interleave_asimd_63 = sventt::LazyPAdicInterleave64ASIMD::Layer<
+    sventt::LazyPAdicInterleave64ASIMD::ModulusType<modulus_63_type>>;
 
 static_assert(lazy_fixed_asimd_62::get_bound() == 2);
 static_assert(lazy_padic_asimd_63::get_bound() == 1);
 static_assert(
-    sventt::LazyRadixTwoASIMDLayer<lazy_padic_asimd_62, std::uint64_t{1} << 3,
-                                   std::uint64_t{1} << 3>::get_bound() == 2);
+    sventt::LazyRadixTwoASIMD::Layer<
+        sventt::LazyRadixTwoASIMD::ModularMultiplier<lazy_padic_asimd_62> +
+        sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 3> +
+        sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1}
+                                               << 3>>::get_bound() == 2);
 
 std::uint64_t lane_value_asimd(const uint64x2_t x, const std::uint64_t lane) {
   alignas(16) std::array<std::uint64_t, 2> values;
@@ -679,8 +885,10 @@ template <class modmul_type> void verify_asimd_modmul() {
       EXPECT_LT(cn, N);
       EXPECT_EQ(c % N, expected);
       EXPECT_EQ(cn, c % N);
-      if constexpr (std::is_same_v<modmul_type, sventt::LazyFixedPoint64ASIMD<
-                                                    modulus_type>>) {
+      if constexpr (std::is_same_v<modmul_type,
+                                   sventt::LazyFixedPoint64ASIMD::Layer<
+                                       sventt::LazyFixedPoint64ASIMD::
+                                           ModulusType<modulus_type>>>) {
         const unsigned __int128 exact{
             (static_cast<unsigned __int128>(bs[lane]) << 64) / N};
         EXPECT_EQ(bps[lane], static_cast<std::uint64_t>(exact));
@@ -780,79 +988,162 @@ template <class modmul_type> void verify_asimd_butterflies() {
   }
 }
 
-using asimd_r2_m256_padic_nf = sventt::IterativeNTT<
-    modulus_62_non_friendly_type, std::uint64_t{1} << 8,
-    sventt::LazyRadixTwoASIMDLayer<
-        lazy_padic_asimd_62_nf, std::uint64_t{1} << 8, std::uint64_t{1} << 8>,
-    sventt::LazyRadixTwoASIMDLayer<
-        lazy_padic_asimd_62_nf, std::uint64_t{1} << 8, std::uint64_t{1} << 7>,
-    sventt::LazyRadixTwoASIMDLayer<
-        lazy_padic_asimd_62_nf, std::uint64_t{1} << 8, std::uint64_t{1} << 6>,
-    sventt::LazyRadixTwoASIMDLayer<
-        lazy_padic_asimd_62_nf, std::uint64_t{1} << 8, std::uint64_t{1} << 5>,
-    sventt::LazyRadixTwoASIMDLayer<
-        lazy_padic_asimd_62_nf, std::uint64_t{1} << 8, std::uint64_t{1} << 4>,
-    sventt::LazyRadixTwoASIMDLayer<
-        lazy_padic_asimd_62_nf, std::uint64_t{1} << 8, std::uint64_t{1} << 3>,
-    sventt::LazyRadixTwoASIMDLayer<
-        lazy_padic_asimd_62_nf, std::uint64_t{1} << 8, std::uint64_t{1} << 2>,
-    sventt::LazyRadixTwoASIMDLayer<lazy_padic_asimd_62_nf,
-                                   std::uint64_t{1} << 8, std::uint64_t{1} << 1,
-                                   std::uint64_t{1} << 8>>;
+using asimd_r2_m256_padic_nf = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_62_non_friendly_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{1} << 8> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<
+                lazy_padic_asimd_62_nf> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 8>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<
+                lazy_padic_asimd_62_nf> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 7>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<
+                lazy_padic_asimd_62_nf> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 6>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<
+                lazy_padic_asimd_62_nf> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 5>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<
+                lazy_padic_asimd_62_nf> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 4>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<
+                lazy_padic_asimd_62_nf> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 3>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<
+                lazy_padic_asimd_62_nf> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 2>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<
+                lazy_padic_asimd_62_nf> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 1> +
+            sventt::LazyRadixTwoASIMD::InverseFactor<std::uint64_t{1} << 8>>>>;
 
-using asimd_r4_m256_interleave62 = sventt::IterativeNTT<
-    modulus_62_type, std::uint64_t{1} << 8,
-    sventt::LazyRadixFourASIMDLayer<
-        lazy_interleave_asimd_62, std::uint64_t{1} << 8, std::uint64_t{1} << 8>,
-    sventt::LazyRadixFourASIMDLayer<
-        lazy_interleave_asimd_62, std::uint64_t{1} << 8, std::uint64_t{1} << 6>,
-    sventt::LazyRadixFourASIMDLayer<
-        lazy_interleave_asimd_62, std::uint64_t{1} << 8, std::uint64_t{1} << 4>,
-    sventt::LazyRadixFourASIMDLayer<
-        lazy_interleave_asimd_62, std::uint64_t{1} << 8, std::uint64_t{1} << 2,
-        std::uint64_t{1} << 8>>;
+using asimd_r4_m256_interleave62 = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_62_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{1} << 8> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixFourASIMD::Layer<
+            sventt::LazyRadixFourASIMD::ModularMultiplier<
+                lazy_interleave_asimd_62> +
+            sventt::LazyRadixFourASIMD::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixFourASIMD::StageLength<std::uint64_t{1} << 8>>,
+        sventt::LazyRadixFourASIMD::Layer<
+            sventt::LazyRadixFourASIMD::ModularMultiplier<
+                lazy_interleave_asimd_62> +
+            sventt::LazyRadixFourASIMD::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixFourASIMD::StageLength<std::uint64_t{1} << 6>>,
+        sventt::LazyRadixFourASIMD::Layer<
+            sventt::LazyRadixFourASIMD::ModularMultiplier<
+                lazy_interleave_asimd_62> +
+            sventt::LazyRadixFourASIMD::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixFourASIMD::StageLength<std::uint64_t{1} << 4>>,
+        sventt::LazyRadixFourASIMD::Layer<
+            sventt::LazyRadixFourASIMD::ModularMultiplier<
+                lazy_interleave_asimd_62> +
+            sventt::LazyRadixFourASIMD::TransformLength<std::uint64_t{1} << 8> +
+            sventt::LazyRadixFourASIMD::StageLength<std::uint64_t{1} << 2> +
+            sventt::LazyRadixFourASIMD::InverseFactor<std::uint64_t{1} << 8>>>>;
 
-using asimd_r8_m512_interleave62 = sventt::IterativeNTT<
-    modulus_62_type, std::uint64_t{1} << 9,
-    sventt::LazyRadixEightASIMDLayer<
-        lazy_interleave_asimd_62, std::uint64_t{1} << 9, std::uint64_t{1} << 9>,
-    sventt::LazyRadixEightASIMDLayer<
-        lazy_interleave_asimd_62, std::uint64_t{1} << 9, std::uint64_t{1} << 6>,
-    sventt::LazyRadixEightASIMDLayer<
-        lazy_interleave_asimd_62, std::uint64_t{1} << 9, std::uint64_t{1} << 3,
-        std::uint64_t{1} << 9>>;
+using asimd_r8_m512_interleave62 = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_62_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{1} << 9> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixEightASIMD::Layer<
+            sventt::LazyRadixEightASIMD::ModularMultiplier<
+                lazy_interleave_asimd_62> +
+            sventt::LazyRadixEightASIMD::TransformLength<std::uint64_t{1}
+                                                         << 9> +
+            sventt::LazyRadixEightASIMD::StageLength<std::uint64_t{1} << 9>>,
+        sventt::LazyRadixEightASIMD::Layer<
+            sventt::LazyRadixEightASIMD::ModularMultiplier<
+                lazy_interleave_asimd_62> +
+            sventt::LazyRadixEightASIMD::TransformLength<std::uint64_t{1}
+                                                         << 9> +
+            sventt::LazyRadixEightASIMD::StageLength<std::uint64_t{1} << 6>>,
+        sventt::LazyRadixEightASIMD::Layer<
+            sventt::LazyRadixEightASIMD::ModularMultiplier<
+                lazy_interleave_asimd_62> +
+            sventt::LazyRadixEightASIMD::TransformLength<std::uint64_t{1}
+                                                         << 9> +
+            sventt::LazyRadixEightASIMD::StageLength<std::uint64_t{1} << 3> +
+            sventt::LazyRadixEightASIMD::InverseFactor<std::uint64_t{1}
+                                                       << 9>>>>;
 
-using asimd_63_r2_m64_padic = sventt::IterativeNTT<
-    modulus_63_type, std::uint64_t{1} << 6,
-    sventt::LazyRadixTwoASIMDLayer<lazy_padic_asimd_63, std::uint64_t{1} << 6,
-                                   std::uint64_t{1} << 6>,
-    sventt::LazyRadixTwoASIMDLayer<lazy_padic_asimd_63, std::uint64_t{1} << 6,
-                                   std::uint64_t{1} << 5>,
-    sventt::LazyRadixTwoASIMDLayer<lazy_padic_asimd_63, std::uint64_t{1} << 6,
-                                   std::uint64_t{1} << 4>,
-    sventt::LazyRadixTwoASIMDLayer<lazy_padic_asimd_63, std::uint64_t{1} << 6,
-                                   std::uint64_t{1} << 3>,
-    sventt::LazyRadixTwoASIMDLayer<lazy_padic_asimd_63, std::uint64_t{1} << 6,
-                                   std::uint64_t{1} << 2>,
-    sventt::LazyRadixTwoASIMDLayer<lazy_padic_asimd_63, std::uint64_t{1} << 6,
-                                   std::uint64_t{1} << 1,
-                                   std::uint64_t{1} << 6>>;
+using asimd_63_r2_m64_padic = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_63_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{1} << 6> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<lazy_padic_asimd_63> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 6>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<lazy_padic_asimd_63> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 5>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<lazy_padic_asimd_63> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 4>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<lazy_padic_asimd_63> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 3>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<lazy_padic_asimd_63> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 2>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<lazy_padic_asimd_63> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 1> +
+            sventt::LazyRadixTwoASIMD::InverseFactor<std::uint64_t{1} << 6>>>>;
 
-using asimd_r2_m64_fixed62 = sventt::IterativeNTT<
-    modulus_62_type, std::uint64_t{1} << 6,
-    sventt::LazyRadixTwoASIMDLayer<lazy_fixed_asimd_62, std::uint64_t{1} << 6,
-                                   std::uint64_t{1} << 6>,
-    sventt::LazyRadixTwoASIMDLayer<lazy_fixed_asimd_62, std::uint64_t{1} << 6,
-                                   std::uint64_t{1} << 5>,
-    sventt::LazyRadixTwoASIMDLayer<lazy_fixed_asimd_62, std::uint64_t{1} << 6,
-                                   std::uint64_t{1} << 4>,
-    sventt::LazyRadixTwoASIMDLayer<lazy_fixed_asimd_62, std::uint64_t{1} << 6,
-                                   std::uint64_t{1} << 3>,
-    sventt::LazyRadixTwoASIMDLayer<lazy_fixed_asimd_62, std::uint64_t{1} << 6,
-                                   std::uint64_t{1} << 2>,
-    sventt::LazyRadixTwoASIMDLayer<lazy_fixed_asimd_62, std::uint64_t{1} << 6,
-                                   std::uint64_t{1} << 1,
-                                   std::uint64_t{1} << 6>>;
+using asimd_r2_m64_fixed62 = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_62_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{1} << 6> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<lazy_fixed_asimd_62> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 6>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<lazy_fixed_asimd_62> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 5>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<lazy_fixed_asimd_62> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 4>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<lazy_fixed_asimd_62> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 3>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<lazy_fixed_asimd_62> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 2>>,
+        sventt::LazyRadixTwoASIMD::Layer<
+            sventt::LazyRadixTwoASIMD::ModularMultiplier<lazy_fixed_asimd_62> +
+            sventt::LazyRadixTwoASIMD::TransformLength<std::uint64_t{1} << 6> +
+            sventt::LazyRadixTwoASIMD::StageLength<std::uint64_t{1} << 1> +
+            sventt::LazyRadixTwoASIMD::InverseFactor<std::uint64_t{1} << 6>>>>;
 
 TEST(LazyASIMD, ModmulAndBounds) {
   verify_asimd_modmul<lazy_fixed_asimd_62>();

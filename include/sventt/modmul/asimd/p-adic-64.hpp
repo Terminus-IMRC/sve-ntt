@@ -9,6 +9,7 @@
 
 #include "sventt/common/asimd.hpp"
 #include "sventt/modmul/asimd/modular.hpp"
+#include "sventt/options.hpp"
 
 namespace sventt {
 
@@ -74,9 +75,8 @@ public:
     return bp * N;
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode = PrecomputeMode::exact>
   static uint64x2_t precompute(const uint64x2_t b) noexcept {
-    (void)do_correction;
     constexpr std::uint64_t N_inv{modulus_type::get_montgomery_inverse()};
     return asimd::modular::mullo_epu64_const<N_inv>(b);
   }

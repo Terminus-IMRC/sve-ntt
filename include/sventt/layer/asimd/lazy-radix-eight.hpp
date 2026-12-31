@@ -7,24 +7,36 @@
 #include <cstdint>
 
 #include "sventt/layer/asimd/radix-eight.hpp"
+#include "sventt/options.hpp"
 
 namespace sventt {
 
-template <class modmul_type_, std::uint64_t m, std::uint64_t n,
-          std::uint64_t inverse_factor = 1, bool store_precomputation = true>
-class LazyRadixEightASIMDLayer
-    : public RadixEightASIMDLayer<modmul_type_, m, n, inverse_factor,
-                                  store_precomputation> {
+struct LazyRadixEightASIMD : option::LazyRadixVectorMixin {
+  template <auto Options = OptionSet{}>
+  class Layer
+      : public RadixEightASIMD::Layer<
+            filter_options_v<Options, LazyRadixEightASIMD::option_keys>> {
+    static_assert(validate_options_v<Options, LazyRadixEightASIMD::option_keys>,
+                  "invalid option passed to LazyRadixEightASIMD");
 
-public:
-  using modmul_type = modmul_type_;
-  using modulus_type = typename modmul_type::modulus_type;
+  public:
+    using modmul_type = option_type_t<Options, option_key::ModularMultiplier>;
+    using modulus_type = typename modmul_type::modulus_type;
 
-  static_assert(modmul_type::is_lazy);
+    static constexpr TwiddleTableMode twiddle_mode{
+        option_value_or<Options, option_key::TwiddleMode,
+                        TwiddleTableMode::full>};
 
-  static constexpr std::uint64_t get_bound(void) {
-    return modmul_type::get_bound();
-  }
+    static_assert(twiddle_mode == TwiddleTableMode::full ||
+                      twiddle_mode == TwiddleTableMode::multiplier_only,
+                  "Lazy radix layer supports full or multiplier_only "
+                  "twiddle mode");
+    static_assert(modmul_type::is_lazy);
+
+    static constexpr std::uint64_t get_bound(void) {
+      return modmul_type::get_bound();
+    }
+  };
 };
 
 } // namespace sventt

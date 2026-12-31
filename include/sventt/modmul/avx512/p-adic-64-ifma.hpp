@@ -12,6 +12,7 @@
 #include "sventt/common/avx512-ifma.hpp"
 #include "sventt/common/avx512.hpp"
 #include "sventt/modmul/avx512/modular.hpp"
+#include "sventt/options.hpp"
 
 namespace sventt {
 
@@ -63,9 +64,8 @@ public:
     return (bp * N) & avx512::ifma_mask;
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode = PrecomputeMode::exact>
   static __m512i precompute(const __m512i b) noexcept {
-    (void)do_correction;
     return avx512::madd52lo_zero(b, avx512::set1(N_inv));
   }
 
@@ -95,7 +95,7 @@ public:
     return _mm512_add_epi64(_mm512_sub_epi64(ab1, qN1), Nvec);
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode = PrecomputeMode::exact>
   static __m512i multiply(const __m512i a, const __m512i b) noexcept {
     return multiply(a, b, precompute(b));
   }

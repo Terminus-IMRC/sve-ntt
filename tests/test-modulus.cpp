@@ -10,7 +10,9 @@
 #include <gtest/gtest.h>
 
 TEST(Modulus, SumOfRoots) {
-  using modulus_type = sventt::Modulus<UINT64_C(0xffff'ffff'0000'0001), 7>;
+  using modulus_type = sventt::Modulus::Layer<
+      sventt::Modulus::ModulusValue<UINT64_C(0xffff'ffff'0000'0001)> +
+      sventt::Modulus::Generator<7>>;
   std::cout << "modulus = " << modulus_type::get_modulus() << std::endl;
   std::cout << "generator = " << modulus_type::get_generator() << std::endl;
 

@@ -31,18 +31,11 @@ public:
   using kernel_type = kernel_type_;
   using modulus_type = kernel_type::modulus_type;
 
-  NTT(const bool enable_forward = true, const bool enable_inverse = true,
-      const bool allocate_huge_pages = true)
-      : aux{(enable_forward ? get_forward_aux_size() : 0) +
-                (enable_inverse ? get_inverse_aux_size() : 0),
-            allocate_huge_pages} {
-    if (enable_forward) {
-      kernel_type::prepare_forward(aux);
-    }
+  NTT(const MemoryOption memory = MemoryOption::huge_pages)
+      : aux{get_forward_aux_size() + get_inverse_aux_size(), memory} {
+    kernel_type::prepare_forward(aux);
     aux_inverse_offset = aux.size();
-    if (enable_inverse) {
-      kernel_type::prepare_inverse(aux);
-    }
+    kernel_type::prepare_inverse(aux);
   }
 
   static constexpr std::uint64_t get_m(void) { return kernel_type::get_m(); }

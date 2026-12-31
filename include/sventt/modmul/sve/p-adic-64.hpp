@@ -9,6 +9,8 @@
 
 #include <arm_sve.h>
 
+#include "sventt/options.hpp"
+
 namespace sventt {
 
 template <class modulus_type_> class PAdic64SVE {
@@ -80,7 +82,7 @@ public:
     return bp * N;
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode = PrecomputeMode::exact>
   static svuint64_t precompute(const svuint64_t b) {
     constexpr std::uint64_t N_inv{modulus_type::get_montgomery_inverse()};
     const svbool_t ptrue{svptrue_b8()};

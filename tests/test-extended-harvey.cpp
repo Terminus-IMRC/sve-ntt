@@ -259,9 +259,15 @@ constexpr std::uint64_t modulus_62{UINT64_C(0x3a00'0000'0000'0001)};
 constexpr std::uint64_t modulus_60{UINT64_C(0x0c40'0000'0000'0001)};
 constexpr std::uint64_t modulus_max62{UINT64_C(0x3fff'ffff'ffff'ffff)};
 
-using modulus_62_type = sventt::Modulus<modulus_62, UINT64_C(3)>;
-using modulus_60_type = sventt::Modulus<modulus_60, UINT64_C(5)>;
-using modulus_max62_type = sventt::Modulus<modulus_max62, UINT64_C(3)>;
+using modulus_62_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_62> +
+                           sventt::Modulus::Generator<UINT64_C(3)>>;
+using modulus_60_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_60> +
+                           sventt::Modulus::Generator<UINT64_C(5)>>;
+using modulus_max62_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_max62> +
+                           sventt::Modulus::Generator<UINT64_C(3)>>;
 
 } // namespace
 
@@ -281,7 +287,9 @@ TEST(ExtendedHarvey64Scalar, MaxModulus62) {
 }
 
 TEST(ExtendedHarvey64Scalar, ExhaustiveSmallModulus) {
-  using modulus_type = sventt::Modulus<17, 3>;
+  using modulus_type =
+      sventt::Modulus::Layer<sventt::Modulus::ModulusValue<17> +
+                             sventt::Modulus::Generator<3>>;
   using modmul_type = sventt::ExtendedHarvey64Scalar<modulus_type>;
   constexpr std::uint64_t N{17};
   constexpr std::uint64_t two_N{N * 2};
@@ -306,15 +314,22 @@ TEST(ExtendedHarvey64Scalar, ExhaustiveSmallModulus) {
 }
 
 TEST(ExtendedHarvey64Scalar, ExhaustiveRadixFourBounds) {
-  using modulus_type = sventt::Modulus<5, 2>;
+  using modulus_type = sventt::Modulus::Layer<sventt::Modulus::ModulusValue<5> +
+                                              sventt::Modulus::Generator<2>>;
   using modmul_type = sventt::ExtendedHarvey64Scalar<modulus_type>;
-  using kernel_type = sventt::IterativeNTT<
-      modulus_type, 4,
-      sventt::RadixFourExtendedHarveyScalarLayer<modmul_type, 4, 4, 4>>;
+  using kernel_type = sventt::IterativeNTT::Layer<
+      sventt::IterativeNTT::ModulusType<modulus_type> +
+      sventt::IterativeNTT::TransformLength<4> +
+      sventt::IterativeNTT::Layers<sventt::RadixFourExtendedHarveyScalar::Layer<
+          sventt::RadixFourExtendedHarveyScalar::ModularMultiplier<
+              modmul_type> +
+          sventt::RadixFourExtendedHarveyScalar::TransformLength<4> +
+          sventt::RadixFourExtendedHarveyScalar::StageLength<4> +
+          sventt::RadixFourExtendedHarveyScalar::InverseFactor<4>>>>;
   using ntt_type = sventt::NTT<kernel_type>;
   constexpr std::uint64_t N{5};
 
-  const ntt_type ntt{true, true, false};
+  const ntt_type ntt{sventt::MemoryOption::normal};
   const NTTReference reference{4, N, 2};
 
   for (std::uint64_t x0{}; x0 < 2 * N; ++x0) {
@@ -366,7 +381,9 @@ TEST(ExtendedHarvey64AVX2, MaxModulus62) {
 }
 
 TEST(ExtendedHarvey64AVX2, ExhaustiveSmallModulus) {
-  using modulus_type = sventt::Modulus<17, 3>;
+  using modulus_type =
+      sventt::Modulus::Layer<sventt::Modulus::ModulusValue<17> +
+                             sventt::Modulus::Generator<3>>;
   using modmul_type = sventt::ExtendedHarvey64AVX2<modulus_type>;
   constexpr std::uint64_t N{17};
   constexpr std::uint64_t two_N{N * 2};
@@ -433,8 +450,9 @@ TEST(ExtendedHarvey64AVX512, MaxModulus62) {
 
 TEST(ExtendedHarvey64AVX512, ExhaustiveSmallModulus) {
   verify_packed_exhaustive_small_modulus<
-      sventt::ExtendedHarvey64AVX512<sventt::Modulus<17, 3>>>(avx512_splat,
-                                                              avx512_get);
+      sventt::ExtendedHarvey64AVX512<sventt::Modulus::Layer<
+          sventt::Modulus::ModulusValue<17> + sventt::Modulus::Generator<3>>>>(
+      avx512_splat, avx512_get);
 }
 
 #endif
@@ -476,7 +494,9 @@ TEST(ExtendedHarvey64SVE, MaxModulus62) {
 
 TEST(ExtendedHarvey64SVE, ExhaustiveSmallModulus) {
   verify_packed_exhaustive_small_modulus<
-      sventt::ExtendedHarvey64SVE<sventt::Modulus<17, 3>>>(sve_splat, sve_get);
+      sventt::ExtendedHarvey64SVE<sventt::Modulus::Layer<
+          sventt::Modulus::ModulusValue<17> + sventt::Modulus::Generator<3>>>>(
+      sve_splat, sve_get);
 }
 
 #endif
@@ -516,8 +536,9 @@ TEST(ExtendedHarvey64ASIMD, MaxModulus62) {
 
 TEST(ExtendedHarvey64ASIMD, ExhaustiveSmallModulus) {
   verify_packed_exhaustive_small_modulus<
-      sventt::ExtendedHarvey64ASIMD<sventt::Modulus<17, 3>>>(asimd_splat,
-                                                             asimd_get);
+      sventt::ExtendedHarvey64ASIMD<sventt::Modulus::Layer<
+          sventt::Modulus::ModulusValue<17> + sventt::Modulus::Generator<3>>>>(
+      asimd_splat, asimd_get);
 }
 
 #endif

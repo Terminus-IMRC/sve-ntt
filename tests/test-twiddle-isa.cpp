@@ -12,8 +12,9 @@
 
 namespace {
 
-using modulus_type =
-    sventt::Modulus<UINT64_C(0x3a00'0000'0000'0001), UINT64_C(3)>;
+using modulus_type = sventt::Modulus::Layer<
+    sventt::Modulus::ModulusValue<UINT64_C(0x3a00'0000'0000'0001)> +
+    sventt::Modulus::Generator<UINT64_C(3)>>;
 constexpr std::uint64_t N{modulus_type::get_modulus()};
 
 template <class kernel_type> void verify_kernel(const char *const name) {
@@ -28,7 +29,7 @@ template <class kernel_type> void verify_kernel(const char *const name) {
   const NTTReference ntt_ref{m, N, modulus_type::get_generator()};
   ntt_ref.compute_forward(reference.data(), src.data());
 
-  const ntt_type ntt{true, true, false};
+  const ntt_type ntt{sventt::MemoryOption::normal};
   ntt.compute_forward(dst.data(), src.data());
   for (std::uint64_t i{}; i < m; ++i) {
     ASSERT_EQ(dst[i] % N, reference[i]) << name << " forward index " << i;
@@ -47,73 +48,179 @@ using asimd_fixed_type = sventt::FixedPoint64ASIMD<modulus_type>;
 using asimd_interleave_type = sventt::PAdicInterleave64ASIMD<modulus_type>;
 
 template <class modmul_type, std::uint64_t M>
-using InnerColumn128ASIMD = sventt::IterativeNTT<
-    modulus_type, UINT64_C(128),
-    sventt::RadixEightASIMDLayer<modmul_type, UINT64_C(128), UINT64_C(128)>,
-    sventt::RadixFourASIMDLayer<modmul_type, UINT64_C(128), UINT64_C(16)>,
-    sventt::RadixFourASIMDLayer<modmul_type, UINT64_C(128), UINT64_C(4), M>>;
+using InnerColumn128ASIMD = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<UINT64_C(128)> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixEightASIMD::Layer<
+            sventt::RadixEightASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixEightASIMD::TransformLength<UINT64_C(128)> +
+            sventt::RadixEightASIMD::StageLength<UINT64_C(128)>>,
+        sventt::RadixFourASIMD::Layer<
+            sventt::RadixFourASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixFourASIMD::TransformLength<UINT64_C(128)> +
+            sventt::RadixFourASIMD::StageLength<UINT64_C(16)>>,
+        sventt::RadixFourASIMD::Layer<
+            sventt::RadixFourASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixFourASIMD::TransformLength<UINT64_C(128)> +
+            sventt::RadixFourASIMD::StageLength<UINT64_C(4)> +
+            sventt::RadixFourASIMD::InverseFactor<M>>>>;
 
 template <class modmul_type>
-using Row64ASIMD = sventt::IterativeNTT<
-    modulus_type, UINT64_C(64),
-    sventt::RadixEightASIMDLayer<modmul_type, UINT64_C(64), UINT64_C(64)>,
-    sventt::RadixEightASIMDLayer<modmul_type, UINT64_C(64), UINT64_C(8)>>;
+using Row64ASIMD = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<UINT64_C(64)> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixEightASIMD::Layer<
+            sventt::RadixEightASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixEightASIMD::TransformLength<UINT64_C(64)> +
+            sventt::RadixEightASIMD::StageLength<UINT64_C(64)>>,
+        sventt::RadixEightASIMD::Layer<
+            sventt::RadixEightASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixEightASIMD::TransformLength<UINT64_C(64)> +
+            sventt::RadixEightASIMD::StageLength<UINT64_C(8)>>>>;
 
 template <class modmul_type, sventt::TwiddleTableMode mode>
-using ASIMDGenericKernel = sventt::RecursiveNTT<
-    modulus_type, UINT64_C(1) << 13,
-    sventt::GenericASIMDLayer<
-        modmul_type, UINT64_C(1) << 13,
-        InnerColumn128ASIMD<modmul_type, UINT64_C(1) << 13>, 8, 2,
-        sventt::TransposeParallelASIMDInRegister<8, 64>, false, 1, false, mode>,
-    Row64ASIMD<modmul_type>, true>;
+using ASIMDGenericKernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<UINT64_C(1) << 13> +
+    sventt::RecursiveNTT::OuterLayer<sventt::GenericASIMD::Layer<
+        sventt::GenericASIMD::ModularMultiplier<modmul_type> +
+        sventt::GenericASIMD::TransformLength<UINT64_C(1) << 13> +
+        sventt::GenericASIMD::InnerKernel<
+            InnerColumn128ASIMD<modmul_type, UINT64_C(1) << 13>> +
+        sventt::GenericASIMD::BufferPadding<8> +
+        sventt::GenericASIMD::UnrollAmount<2> +
+        sventt::GenericASIMD::Transposition<
+            sventt::TransposeParallelASIMDInRegister::Layer<
+                sventt::TransposeParallelASIMDInRegister::BlockRows<8> +
+                sventt::TransposeParallelASIMDInRegister::BlockCols<64>>> +
+        sventt::GenericASIMD::InverseFactor<1> +
+        sventt::GenericASIMD::TwiddleMode<mode>>> +
+    sventt::RecursiveNTT::InnerKernel<Row64ASIMD<modmul_type>> +
+    sventt::RecursiveNTT::SeparateTwiddle>;
 
 template <class modmul_type, sventt::TwiddleTableMode mode>
-using ASIMDBlockedKernel = sventt::RecursiveNTT<
-    modulus_type, UINT64_C(1) << 13,
-    sventt::BlockedGenericASIMDLayer<
-        modmul_type, UINT64_C(1) << 13,
-        InnerColumn128ASIMD<modmul_type, UINT64_C(1) << 13>, 8, 2, 64,
-        sventt::TransposeASIMDInRegister<8, 64>, 1, false, mode>,
-    Row64ASIMD<modmul_type>, true>;
+using ASIMDBlockedKernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<UINT64_C(1) << 13> +
+    sventt::RecursiveNTT::OuterLayer<sventt::BlockedGenericASIMD::Layer<
+        sventt::BlockedGenericASIMD::ModularMultiplier<modmul_type> +
+        sventt::BlockedGenericASIMD::TransformLength<UINT64_C(1) << 13> +
+        sventt::BlockedGenericASIMD::InnerKernel<
+            InnerColumn128ASIMD<modmul_type, UINT64_C(1) << 13>> +
+        sventt::BlockedGenericASIMD::BlockPadding<8> +
+        sventt::BlockedGenericASIMD::UnrollAmount<2> +
+        sventt::BlockedGenericASIMD::BlockRows<64> +
+        sventt::BlockedGenericASIMD::Transposition<
+            sventt::TransposeASIMDInRegister::Layer<
+                sventt::TransposeASIMDInRegister::BlockRows<8> +
+                sventt::TransposeASIMDInRegister::BlockCols<64>>> +
+        sventt::BlockedGenericASIMD::InverseFactor<1> +
+        sventt::BlockedGenericASIMD::TwiddleMode<mode>>> +
+    sventt::RecursiveNTT::InnerKernel<Row64ASIMD<modmul_type>> +
+    sventt::RecursiveNTT::SeparateTwiddle>;
 
 template <class modmul_type, sventt::TwiddleTableMode mode>
-using ASIMDOuterInverseKernel =
-    sventt::RecursiveNTT<modulus_type, UINT64_C(1) << 13,
-                         sventt::GenericASIMDLayer<
-                             modmul_type, UINT64_C(1) << 13,
-                             InnerColumn128ASIMD<modmul_type, UINT64_C(1)>, 8,
-                             2, sventt::TransposeParallelASIMDInRegister<8, 64>,
-                             false, UINT64_C(1) << 13, false, mode>,
-                         Row64ASIMD<modmul_type>, false>;
+using ASIMDOuterInverseKernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<UINT64_C(1) << 13> +
+    sventt::RecursiveNTT::OuterLayer<sventt::GenericASIMD::Layer<
+        sventt::GenericASIMD::ModularMultiplier<modmul_type> +
+        sventt::GenericASIMD::TransformLength<UINT64_C(1) << 13> +
+        sventt::GenericASIMD::InnerKernel<
+            InnerColumn128ASIMD<modmul_type, UINT64_C(1)>> +
+        sventt::GenericASIMD::BufferPadding<8> +
+        sventt::GenericASIMD::UnrollAmount<2> +
+        sventt::GenericASIMD::Transposition<
+            sventt::TransposeParallelASIMDInRegister::Layer<
+                sventt::TransposeParallelASIMDInRegister::BlockRows<8> +
+                sventt::TransposeParallelASIMDInRegister::BlockCols<64>>> +
+        sventt::GenericASIMD::InverseFactor<UINT64_C(1) << 13> +
+        sventt::GenericASIMD::TwiddleMode<mode>>> +
+    sventt::RecursiveNTT::InnerKernel<Row64ASIMD<modmul_type>>>;
 
 template <class modmul_type>
-using ASIMDRadixKernel = sventt::IterativeNTT<
-    modulus_type, UINT64_C(2048),
-    sventt::RadixTwoASIMDLayer<modmul_type, UINT64_C(2048), UINT64_C(2048),
-                               UINT64_C(1), true, false>,
-    sventt::RadixEightASIMDLayer<modmul_type, UINT64_C(2048), UINT64_C(1024),
-                                 UINT64_C(1), true, false>,
-    sventt::RadixEightASIMDLayer<modmul_type, UINT64_C(2048), UINT64_C(128),
-                                 UINT64_C(1), true, false>,
-    sventt::RadixFourASIMDLayer<modmul_type, UINT64_C(2048), UINT64_C(16),
-                                UINT64_C(1), true, false>,
-    sventt::RadixFourASIMDLayer<modmul_type, UINT64_C(2048), UINT64_C(4),
-                                UINT64_C(2048), true, false>>;
+using ASIMDRadixKernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<UINT64_C(2048)> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixTwoASIMD::Layer<
+            sventt::RadixTwoASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixTwoASIMD::TransformLength<UINT64_C(2048)> +
+            sventt::RadixTwoASIMD::StageLength<UINT64_C(2048)> +
+            sventt::RadixTwoASIMD::InverseFactor<UINT64_C(1)> +
+            sventt::RadixTwoASIMD::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixEightASIMD::Layer<
+            sventt::RadixEightASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixEightASIMD::TransformLength<UINT64_C(2048)> +
+            sventt::RadixEightASIMD::StageLength<UINT64_C(1024)> +
+            sventt::RadixEightASIMD::InverseFactor<UINT64_C(1)> +
+            sventt::RadixEightASIMD::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixEightASIMD::Layer<
+            sventt::RadixEightASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixEightASIMD::TransformLength<UINT64_C(2048)> +
+            sventt::RadixEightASIMD::StageLength<UINT64_C(128)> +
+            sventt::RadixEightASIMD::InverseFactor<UINT64_C(1)> +
+            sventt::RadixEightASIMD::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixFourASIMD::Layer<
+            sventt::RadixFourASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixFourASIMD::TransformLength<UINT64_C(2048)> +
+            sventt::RadixFourASIMD::StageLength<UINT64_C(16)> +
+            sventt::RadixFourASIMD::InverseFactor<UINT64_C(1)> +
+            sventt::RadixFourASIMD::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixFourASIMD::Layer<
+            sventt::RadixFourASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixFourASIMD::TransformLength<UINT64_C(2048)> +
+            sventt::RadixFourASIMD::StageLength<UINT64_C(4)> +
+            sventt::RadixFourASIMD::InverseFactor<UINT64_C(2048)> +
+            sventt::RadixFourASIMD::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>>>;
 
 template <class modmul_type>
-using ASIMDRadixEightLastKernel = sventt::IterativeNTT<
-    modulus_type, UINT64_C(4096),
-    sventt::RadixTwoASIMDLayer<modmul_type, UINT64_C(4096), UINT64_C(4096),
-                               UINT64_C(1), true, false>,
-    sventt::RadixFourASIMDLayer<modmul_type, UINT64_C(4096), UINT64_C(2048),
-                                UINT64_C(1), true, false>,
-    sventt::RadixEightASIMDLayer<modmul_type, UINT64_C(4096), UINT64_C(512),
-                                 UINT64_C(1), true, false>,
-    sventt::RadixEightASIMDLayer<modmul_type, UINT64_C(4096), UINT64_C(64),
-                                 UINT64_C(1), true, false>,
-    sventt::RadixEightASIMDLayer<modmul_type, UINT64_C(4096), UINT64_C(8),
-                                 UINT64_C(4096), true, false>>;
+using ASIMDRadixEightLastKernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<UINT64_C(4096)> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixTwoASIMD::Layer<
+            sventt::RadixTwoASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixTwoASIMD::TransformLength<UINT64_C(4096)> +
+            sventt::RadixTwoASIMD::StageLength<UINT64_C(4096)> +
+            sventt::RadixTwoASIMD::InverseFactor<UINT64_C(1)> +
+            sventt::RadixTwoASIMD::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixFourASIMD::Layer<
+            sventt::RadixFourASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixFourASIMD::TransformLength<UINT64_C(4096)> +
+            sventt::RadixFourASIMD::StageLength<UINT64_C(2048)> +
+            sventt::RadixFourASIMD::InverseFactor<UINT64_C(1)> +
+            sventt::RadixFourASIMD::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixEightASIMD::Layer<
+            sventt::RadixEightASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixEightASIMD::TransformLength<UINT64_C(4096)> +
+            sventt::RadixEightASIMD::StageLength<UINT64_C(512)> +
+            sventt::RadixEightASIMD::InverseFactor<UINT64_C(1)> +
+            sventt::RadixEightASIMD::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixEightASIMD::Layer<
+            sventt::RadixEightASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixEightASIMD::TransformLength<UINT64_C(4096)> +
+            sventt::RadixEightASIMD::StageLength<UINT64_C(64)> +
+            sventt::RadixEightASIMD::InverseFactor<UINT64_C(1)> +
+            sventt::RadixEightASIMD::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixEightASIMD::Layer<
+            sventt::RadixEightASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixEightASIMD::TransformLength<UINT64_C(4096)> +
+            sventt::RadixEightASIMD::StageLength<UINT64_C(8)> +
+            sventt::RadixEightASIMD::InverseFactor<UINT64_C(4096)> +
+            sventt::RadixEightASIMD::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>>>;
 #endif
 
 #if defined(__ARM_FEATURE_SVE) && __ARM_FEATURE_SVE_BITS != 0
@@ -121,72 +228,179 @@ using sve_padic_type = sventt::PAdic64SVE<modulus_type>;
 using sve_fixed_type = sventt::FixedPoint64SVE<modulus_type>;
 
 template <class modmul_type, std::uint64_t M>
-using InnerColumn128SVE = sventt::IterativeNTT<
-    modulus_type, UINT64_C(128),
-    sventt::RadixEightSVELayer<modmul_type, UINT64_C(128), UINT64_C(128)>,
-    sventt::RadixFourSVELayer<modmul_type, UINT64_C(128), UINT64_C(16)>,
-    sventt::RadixFourSVELayer<modmul_type, UINT64_C(128), UINT64_C(4), M>>;
+using InnerColumn128SVE = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<UINT64_C(128)> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixEightSVE::Layer<
+            sventt::RadixEightSVE::ModularMultiplier<modmul_type> +
+            sventt::RadixEightSVE::TransformLength<UINT64_C(128)> +
+            sventt::RadixEightSVE::StageLength<UINT64_C(128)>>,
+        sventt::RadixFourSVE::Layer<
+            sventt::RadixFourSVE::ModularMultiplier<modmul_type> +
+            sventt::RadixFourSVE::TransformLength<UINT64_C(128)> +
+            sventt::RadixFourSVE::StageLength<UINT64_C(16)>>,
+        sventt::RadixFourSVE::Layer<
+            sventt::RadixFourSVE::ModularMultiplier<modmul_type> +
+            sventt::RadixFourSVE::TransformLength<UINT64_C(128)> +
+            sventt::RadixFourSVE::StageLength<UINT64_C(4)> +
+            sventt::RadixFourSVE::InverseFactor<M>>>>;
 
 template <class modmul_type>
-using Row64SVE = sventt::IterativeNTT<
-    modulus_type, UINT64_C(64),
-    sventt::RadixEightSVELayer<modmul_type, UINT64_C(64), UINT64_C(64)>,
-    sventt::RadixEightSVELayer<modmul_type, UINT64_C(64), UINT64_C(8)>>;
+using Row64SVE = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<UINT64_C(64)> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixEightSVE::Layer<
+            sventt::RadixEightSVE::ModularMultiplier<modmul_type> +
+            sventt::RadixEightSVE::TransformLength<UINT64_C(64)> +
+            sventt::RadixEightSVE::StageLength<UINT64_C(64)>>,
+        sventt::RadixEightSVE::Layer<
+            sventt::RadixEightSVE::ModularMultiplier<modmul_type> +
+            sventt::RadixEightSVE::TransformLength<UINT64_C(64)> +
+            sventt::RadixEightSVE::StageLength<UINT64_C(8)>>>>;
 
 template <class modmul_type, sventt::TwiddleTableMode mode>
-using SVEGenericKernel = sventt::RecursiveNTT<
-    modulus_type, UINT64_C(1) << 13,
-    sventt::GenericSVELayer<modmul_type, UINT64_C(1) << 13,
-                            InnerColumn128SVE<modmul_type, UINT64_C(1) << 13>,
-                            8, 2, sventt::TransposeParallelSVEInRegister<8, 64>,
-                            false, 1, false, mode>,
-    Row64SVE<modmul_type>, true>;
+using SVEGenericKernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<UINT64_C(1) << 13> +
+    sventt::RecursiveNTT::OuterLayer<sventt::GenericSVE::Layer<
+        sventt::GenericSVE::ModularMultiplier<modmul_type> +
+        sventt::GenericSVE::TransformLength<UINT64_C(1) << 13> +
+        sventt::GenericSVE::InnerKernel<
+            InnerColumn128SVE<modmul_type, UINT64_C(1) << 13>> +
+        sventt::GenericSVE::BufferPadding<8> +
+        sventt::GenericSVE::UnrollAmount<2> +
+        sventt::GenericSVE::Transposition<
+            sventt::TransposeParallelSVEInRegister::Layer<
+                sventt::TransposeParallelSVEInRegister::BlockRows<8> +
+                sventt::TransposeParallelSVEInRegister::BlockCols<64>>> +
+        sventt::GenericSVE::InverseFactor<1> +
+        sventt::GenericSVE::TwiddleMode<mode>>> +
+    sventt::RecursiveNTT::InnerKernel<Row64SVE<modmul_type>> +
+    sventt::RecursiveNTT::SeparateTwiddle>;
 
 template <class modmul_type, sventt::TwiddleTableMode mode>
-using SVEOuterInverseKernel = sventt::RecursiveNTT<
-    modulus_type, UINT64_C(1) << 13,
-    sventt::GenericSVELayer<modmul_type, UINT64_C(1) << 13,
-                            InnerColumn128SVE<modmul_type, UINT64_C(1)>, 8, 2,
-                            sventt::TransposeParallelSVEInRegister<8, 64>,
-                            false, UINT64_C(1) << 13, false, mode>,
-    Row64SVE<modmul_type>, false>;
+using SVEOuterInverseKernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<UINT64_C(1) << 13> +
+    sventt::RecursiveNTT::OuterLayer<sventt::GenericSVE::Layer<
+        sventt::GenericSVE::ModularMultiplier<modmul_type> +
+        sventt::GenericSVE::TransformLength<UINT64_C(1) << 13> +
+        sventt::GenericSVE::InnerKernel<
+            InnerColumn128SVE<modmul_type, UINT64_C(1)>> +
+        sventt::GenericSVE::BufferPadding<8> +
+        sventt::GenericSVE::UnrollAmount<2> +
+        sventt::GenericSVE::Transposition<
+            sventt::TransposeParallelSVEInRegister::Layer<
+                sventt::TransposeParallelSVEInRegister::BlockRows<8> +
+                sventt::TransposeParallelSVEInRegister::BlockCols<64>>> +
+        sventt::GenericSVE::InverseFactor<UINT64_C(1) << 13> +
+        sventt::GenericSVE::TwiddleMode<mode>>> +
+    sventt::RecursiveNTT::InnerKernel<Row64SVE<modmul_type>>>;
 
 template <class modmul_type, sventt::TwiddleTableMode mode>
-using SVEBlockedKernel = sventt::RecursiveNTT<
-    modulus_type, UINT64_C(1) << 13,
-    sventt::BlockedGenericSVELayer<
-        modmul_type, UINT64_C(1) << 13,
-        InnerColumn128SVE<modmul_type, UINT64_C(1) << 13>, 8, 2, 64,
-        sventt::TransposeSVEInRegister<8, 64>, 1, false, mode>,
-    Row64SVE<modmul_type>, true>;
+using SVEBlockedKernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<UINT64_C(1) << 13> +
+    sventt::RecursiveNTT::OuterLayer<sventt::BlockedGenericSVE::Layer<
+        sventt::BlockedGenericSVE::ModularMultiplier<modmul_type> +
+        sventt::BlockedGenericSVE::TransformLength<UINT64_C(1) << 13> +
+        sventt::BlockedGenericSVE::InnerKernel<
+            InnerColumn128SVE<modmul_type, UINT64_C(1) << 13>> +
+        sventt::BlockedGenericSVE::BlockPadding<8> +
+        sventt::BlockedGenericSVE::UnrollAmount<2> +
+        sventt::BlockedGenericSVE::BlockRows<64> +
+        sventt::BlockedGenericSVE::Transposition<
+            sventt::TransposeSVEInRegister::Layer<
+                sventt::TransposeSVEInRegister::BlockRows<8> +
+                sventt::TransposeSVEInRegister::BlockCols<64>>> +
+        sventt::BlockedGenericSVE::InverseFactor<1> +
+        sventt::BlockedGenericSVE::TwiddleMode<mode>>> +
+    sventt::RecursiveNTT::InnerKernel<Row64SVE<modmul_type>> +
+    sventt::RecursiveNTT::SeparateTwiddle>;
 
 template <class modmul_type>
-using SVERadixKernel = sventt::IterativeNTT<
-    modulus_type, UINT64_C(2048),
-    sventt::RadixTwoSVELayer<modmul_type, UINT64_C(2048), UINT64_C(2048),
-                             UINT64_C(1), true, false>,
-    sventt::RadixEightSVELayer<modmul_type, UINT64_C(2048), UINT64_C(1024),
-                               UINT64_C(1), true, false>,
-    sventt::RadixEightSVELayer<modmul_type, UINT64_C(2048), UINT64_C(128),
-                               UINT64_C(1), true, false>,
-    sventt::RadixFourSVELayer<modmul_type, UINT64_C(2048), UINT64_C(16),
-                              UINT64_C(1), true, false>,
-    sventt::RadixFourSVELayer<modmul_type, UINT64_C(2048), UINT64_C(4),
-                              UINT64_C(2048), true, false>>;
+using SVERadixKernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<UINT64_C(2048)> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixTwoSVE::Layer<
+            sventt::RadixTwoSVE::ModularMultiplier<modmul_type> +
+            sventt::RadixTwoSVE::TransformLength<UINT64_C(2048)> +
+            sventt::RadixTwoSVE::StageLength<UINT64_C(2048)> +
+            sventt::RadixTwoSVE::InverseFactor<UINT64_C(1)> +
+            sventt::RadixTwoSVE::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixEightSVE::Layer<
+            sventt::RadixEightSVE::ModularMultiplier<modmul_type> +
+            sventt::RadixEightSVE::TransformLength<UINT64_C(2048)> +
+            sventt::RadixEightSVE::StageLength<UINT64_C(1024)> +
+            sventt::RadixEightSVE::InverseFactor<UINT64_C(1)> +
+            sventt::RadixEightSVE::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixEightSVE::Layer<
+            sventt::RadixEightSVE::ModularMultiplier<modmul_type> +
+            sventt::RadixEightSVE::TransformLength<UINT64_C(2048)> +
+            sventt::RadixEightSVE::StageLength<UINT64_C(128)> +
+            sventt::RadixEightSVE::InverseFactor<UINT64_C(1)> +
+            sventt::RadixEightSVE::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixFourSVE::Layer<
+            sventt::RadixFourSVE::ModularMultiplier<modmul_type> +
+            sventt::RadixFourSVE::TransformLength<UINT64_C(2048)> +
+            sventt::RadixFourSVE::StageLength<UINT64_C(16)> +
+            sventt::RadixFourSVE::InverseFactor<UINT64_C(1)> +
+            sventt::RadixFourSVE::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixFourSVE::Layer<
+            sventt::RadixFourSVE::ModularMultiplier<modmul_type> +
+            sventt::RadixFourSVE::TransformLength<UINT64_C(2048)> +
+            sventt::RadixFourSVE::StageLength<UINT64_C(4)> +
+            sventt::RadixFourSVE::InverseFactor<UINT64_C(2048)> +
+            sventt::RadixFourSVE::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>>>;
 
 template <class modmul_type>
-using SVERadixEightLastKernel = sventt::IterativeNTT<
-    modulus_type, UINT64_C(4096),
-    sventt::RadixTwoSVELayer<modmul_type, UINT64_C(4096), UINT64_C(4096),
-                             UINT64_C(1), true, false>,
-    sventt::RadixFourSVELayer<modmul_type, UINT64_C(4096), UINT64_C(2048),
-                              UINT64_C(1), true, false>,
-    sventt::RadixEightSVELayer<modmul_type, UINT64_C(4096), UINT64_C(512),
-                               UINT64_C(1), true, false>,
-    sventt::RadixEightSVELayer<modmul_type, UINT64_C(4096), UINT64_C(64),
-                               UINT64_C(1), true, false>,
-    sventt::RadixEightSVELayer<modmul_type, UINT64_C(4096), UINT64_C(8),
-                               UINT64_C(4096), true, false>>;
+using SVERadixEightLastKernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<UINT64_C(4096)> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixTwoSVE::Layer<
+            sventt::RadixTwoSVE::ModularMultiplier<modmul_type> +
+            sventt::RadixTwoSVE::TransformLength<UINT64_C(4096)> +
+            sventt::RadixTwoSVE::StageLength<UINT64_C(4096)> +
+            sventt::RadixTwoSVE::InverseFactor<UINT64_C(1)> +
+            sventt::RadixTwoSVE::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixFourSVE::Layer<
+            sventt::RadixFourSVE::ModularMultiplier<modmul_type> +
+            sventt::RadixFourSVE::TransformLength<UINT64_C(4096)> +
+            sventt::RadixFourSVE::StageLength<UINT64_C(2048)> +
+            sventt::RadixFourSVE::InverseFactor<UINT64_C(1)> +
+            sventt::RadixFourSVE::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixEightSVE::Layer<
+            sventt::RadixEightSVE::ModularMultiplier<modmul_type> +
+            sventt::RadixEightSVE::TransformLength<UINT64_C(4096)> +
+            sventt::RadixEightSVE::StageLength<UINT64_C(512)> +
+            sventt::RadixEightSVE::InverseFactor<UINT64_C(1)> +
+            sventt::RadixEightSVE::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixEightSVE::Layer<
+            sventt::RadixEightSVE::ModularMultiplier<modmul_type> +
+            sventt::RadixEightSVE::TransformLength<UINT64_C(4096)> +
+            sventt::RadixEightSVE::StageLength<UINT64_C(64)> +
+            sventt::RadixEightSVE::InverseFactor<UINT64_C(1)> +
+            sventt::RadixEightSVE::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixEightSVE::Layer<
+            sventt::RadixEightSVE::ModularMultiplier<modmul_type> +
+            sventt::RadixEightSVE::TransformLength<UINT64_C(4096)> +
+            sventt::RadixEightSVE::StageLength<UINT64_C(8)> +
+            sventt::RadixEightSVE::InverseFactor<UINT64_C(4096)> +
+            sventt::RadixEightSVE::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>>>;
 
 template <class modmul_type> void verify_reconstruct_sve() {
   constexpr std::uint64_t cntd{sventt::cntd};
@@ -221,74 +435,179 @@ using avx512_fixed_type = sventt::FixedPoint64AVX512<modulus_type>;
 using avx512_interleave_type = sventt::PAdicInterleave64AVX512<modulus_type>;
 
 template <class modmul_type, std::uint64_t M>
-using InnerColumn128AVX512 = sventt::IterativeNTT<
-    modulus_type, UINT64_C(128),
-    sventt::RadixEightAVX512Layer<modmul_type, UINT64_C(128), UINT64_C(128)>,
-    sventt::RadixFourAVX512Layer<modmul_type, UINT64_C(128), UINT64_C(16)>,
-    sventt::RadixFourAVX512Layer<modmul_type, UINT64_C(128), UINT64_C(4), M>>;
+using InnerColumn128AVX512 = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<UINT64_C(128)> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixEightAVX512::Layer<
+            sventt::RadixEightAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixEightAVX512::TransformLength<UINT64_C(128)> +
+            sventt::RadixEightAVX512::StageLength<UINT64_C(128)>>,
+        sventt::RadixFourAVX512::Layer<
+            sventt::RadixFourAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixFourAVX512::TransformLength<UINT64_C(128)> +
+            sventt::RadixFourAVX512::StageLength<UINT64_C(16)>>,
+        sventt::RadixFourAVX512::Layer<
+            sventt::RadixFourAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixFourAVX512::TransformLength<UINT64_C(128)> +
+            sventt::RadixFourAVX512::StageLength<UINT64_C(4)> +
+            sventt::RadixFourAVX512::InverseFactor<M>>>>;
 
 template <class modmul_type>
-using Row64AVX512 = sventt::IterativeNTT<
-    modulus_type, UINT64_C(64),
-    sventt::RadixEightAVX512Layer<modmul_type, UINT64_C(64), UINT64_C(64)>,
-    sventt::RadixEightAVX512Layer<modmul_type, UINT64_C(64), UINT64_C(8)>>;
+using Row64AVX512 = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<UINT64_C(64)> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixEightAVX512::Layer<
+            sventt::RadixEightAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixEightAVX512::TransformLength<UINT64_C(64)> +
+            sventt::RadixEightAVX512::StageLength<UINT64_C(64)>>,
+        sventt::RadixEightAVX512::Layer<
+            sventt::RadixEightAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixEightAVX512::TransformLength<UINT64_C(64)> +
+            sventt::RadixEightAVX512::StageLength<UINT64_C(8)>>>>;
 
 template <class modmul_type, sventt::TwiddleTableMode mode>
-using AVX512GenericKernel = sventt::RecursiveNTT<
-    modulus_type, UINT64_C(1) << 13,
-    sventt::GenericAVX512Layer<
-        modmul_type, UINT64_C(1) << 13,
-        InnerColumn128AVX512<modmul_type, UINT64_C(1) << 13>, 8, 2,
-        sventt::TransposeParallelAVX512InRegister<8, 64>, false, 1, false,
-        mode>,
-    Row64AVX512<modmul_type>, true>;
+using AVX512GenericKernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<UINT64_C(1) << 13> +
+    sventt::RecursiveNTT::OuterLayer<sventt::GenericAVX512::Layer<
+        sventt::GenericAVX512::ModularMultiplier<modmul_type> +
+        sventt::GenericAVX512::TransformLength<UINT64_C(1) << 13> +
+        sventt::GenericAVX512::InnerKernel<
+            InnerColumn128AVX512<modmul_type, UINT64_C(1) << 13>> +
+        sventt::GenericAVX512::BufferPadding<8> +
+        sventt::GenericAVX512::UnrollAmount<2> +
+        sventt::GenericAVX512::Transposition<
+            sventt::TransposeParallelAVX512InRegister::Layer<
+                sventt::TransposeParallelAVX512InRegister::BlockRows<8> +
+                sventt::TransposeParallelAVX512InRegister::BlockCols<64>>> +
+        sventt::GenericAVX512::InverseFactor<1> +
+        sventt::GenericAVX512::TwiddleMode<mode>>> +
+    sventt::RecursiveNTT::InnerKernel<Row64AVX512<modmul_type>> +
+    sventt::RecursiveNTT::SeparateTwiddle>;
 
 template <class modmul_type, sventt::TwiddleTableMode mode>
-using AVX512BlockedKernel = sventt::RecursiveNTT<
-    modulus_type, UINT64_C(1) << 13,
-    sventt::BlockedGenericAVX512Layer<
-        modmul_type, UINT64_C(1) << 13,
-        InnerColumn128AVX512<modmul_type, UINT64_C(1) << 13>, 8, 2, 64,
-        sventt::TransposeAVX512InRegister<8, 64>, 1, false, mode>,
-    Row64AVX512<modmul_type>, true>;
+using AVX512BlockedKernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<UINT64_C(1) << 13> +
+    sventt::RecursiveNTT::OuterLayer<sventt::BlockedGenericAVX512::Layer<
+        sventt::BlockedGenericAVX512::ModularMultiplier<modmul_type> +
+        sventt::BlockedGenericAVX512::TransformLength<UINT64_C(1) << 13> +
+        sventt::BlockedGenericAVX512::InnerKernel<
+            InnerColumn128AVX512<modmul_type, UINT64_C(1) << 13>> +
+        sventt::BlockedGenericAVX512::BlockPadding<8> +
+        sventt::BlockedGenericAVX512::UnrollAmount<2> +
+        sventt::BlockedGenericAVX512::BlockRows<64> +
+        sventt::BlockedGenericAVX512::Transposition<
+            sventt::TransposeAVX512InRegister::Layer<
+                sventt::TransposeAVX512InRegister::BlockRows<8> +
+                sventt::TransposeAVX512InRegister::BlockCols<64>>> +
+        sventt::BlockedGenericAVX512::InverseFactor<1> +
+        sventt::BlockedGenericAVX512::TwiddleMode<mode>>> +
+    sventt::RecursiveNTT::InnerKernel<Row64AVX512<modmul_type>> +
+    sventt::RecursiveNTT::SeparateTwiddle>;
 
 template <class modmul_type, sventt::TwiddleTableMode mode>
-using AVX512OuterInverseKernel = sventt::RecursiveNTT<
-    modulus_type, UINT64_C(1) << 13,
-    sventt::GenericAVX512Layer<modmul_type, UINT64_C(1) << 13,
-                               InnerColumn128AVX512<modmul_type, UINT64_C(1)>,
-                               8, 2,
-                               sventt::TransposeParallelAVX512InRegister<8, 64>,
-                               false, UINT64_C(1) << 13, false, mode>,
-    Row64AVX512<modmul_type>, false>;
+using AVX512OuterInverseKernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<UINT64_C(1) << 13> +
+    sventt::RecursiveNTT::OuterLayer<sventt::GenericAVX512::Layer<
+        sventt::GenericAVX512::ModularMultiplier<modmul_type> +
+        sventt::GenericAVX512::TransformLength<UINT64_C(1) << 13> +
+        sventt::GenericAVX512::InnerKernel<
+            InnerColumn128AVX512<modmul_type, UINT64_C(1)>> +
+        sventt::GenericAVX512::BufferPadding<8> +
+        sventt::GenericAVX512::UnrollAmount<2> +
+        sventt::GenericAVX512::Transposition<
+            sventt::TransposeParallelAVX512InRegister::Layer<
+                sventt::TransposeParallelAVX512InRegister::BlockRows<8> +
+                sventt::TransposeParallelAVX512InRegister::BlockCols<64>>> +
+        sventt::GenericAVX512::InverseFactor<UINT64_C(1) << 13> +
+        sventt::GenericAVX512::TwiddleMode<mode>>> +
+    sventt::RecursiveNTT::InnerKernel<Row64AVX512<modmul_type>>>;
 
 template <class modmul_type>
-using AVX512RadixKernel = sventt::IterativeNTT<
-    modulus_type, UINT64_C(2048),
-    sventt::RadixTwoAVX512Layer<modmul_type, UINT64_C(2048), UINT64_C(2048),
-                                UINT64_C(1), true, false>,
-    sventt::RadixEightAVX512Layer<modmul_type, UINT64_C(2048), UINT64_C(1024),
-                                  UINT64_C(1), true, false>,
-    sventt::RadixEightAVX512Layer<modmul_type, UINT64_C(2048), UINT64_C(128),
-                                  UINT64_C(1), true, false>,
-    sventt::RadixFourAVX512Layer<modmul_type, UINT64_C(2048), UINT64_C(16),
-                                 UINT64_C(1), true, false>,
-    sventt::RadixFourAVX512Layer<modmul_type, UINT64_C(2048), UINT64_C(4),
-                                 UINT64_C(2048), true, false>>;
+using AVX512RadixKernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<UINT64_C(2048)> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixTwoAVX512::Layer<
+            sventt::RadixTwoAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixTwoAVX512::TransformLength<UINT64_C(2048)> +
+            sventt::RadixTwoAVX512::StageLength<UINT64_C(2048)> +
+            sventt::RadixTwoAVX512::InverseFactor<UINT64_C(1)> +
+            sventt::RadixTwoAVX512::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixEightAVX512::Layer<
+            sventt::RadixEightAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixEightAVX512::TransformLength<UINT64_C(2048)> +
+            sventt::RadixEightAVX512::StageLength<UINT64_C(1024)> +
+            sventt::RadixEightAVX512::InverseFactor<UINT64_C(1)> +
+            sventt::RadixEightAVX512::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixEightAVX512::Layer<
+            sventt::RadixEightAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixEightAVX512::TransformLength<UINT64_C(2048)> +
+            sventt::RadixEightAVX512::StageLength<UINT64_C(128)> +
+            sventt::RadixEightAVX512::InverseFactor<UINT64_C(1)> +
+            sventt::RadixEightAVX512::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixFourAVX512::Layer<
+            sventt::RadixFourAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixFourAVX512::TransformLength<UINT64_C(2048)> +
+            sventt::RadixFourAVX512::StageLength<UINT64_C(16)> +
+            sventt::RadixFourAVX512::InverseFactor<UINT64_C(1)> +
+            sventt::RadixFourAVX512::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixFourAVX512::Layer<
+            sventt::RadixFourAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixFourAVX512::TransformLength<UINT64_C(2048)> +
+            sventt::RadixFourAVX512::StageLength<UINT64_C(4)> +
+            sventt::RadixFourAVX512::InverseFactor<UINT64_C(2048)> +
+            sventt::RadixFourAVX512::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>>>;
 
 template <class modmul_type>
-using AVX512RadixEightLastKernel = sventt::IterativeNTT<
-    modulus_type, UINT64_C(4096),
-    sventt::RadixTwoAVX512Layer<modmul_type, UINT64_C(4096), UINT64_C(4096),
-                                UINT64_C(1), true, false>,
-    sventt::RadixFourAVX512Layer<modmul_type, UINT64_C(4096), UINT64_C(2048),
-                                 UINT64_C(1), true, false>,
-    sventt::RadixEightAVX512Layer<modmul_type, UINT64_C(4096), UINT64_C(512),
-                                  UINT64_C(1), true, false>,
-    sventt::RadixEightAVX512Layer<modmul_type, UINT64_C(4096), UINT64_C(64),
-                                  UINT64_C(1), true, false>,
-    sventt::RadixEightAVX512Layer<modmul_type, UINT64_C(4096), UINT64_C(8),
-                                  UINT64_C(4096), true, false>>;
+using AVX512RadixEightLastKernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<UINT64_C(4096)> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixTwoAVX512::Layer<
+            sventt::RadixTwoAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixTwoAVX512::TransformLength<UINT64_C(4096)> +
+            sventt::RadixTwoAVX512::StageLength<UINT64_C(4096)> +
+            sventt::RadixTwoAVX512::InverseFactor<UINT64_C(1)> +
+            sventt::RadixTwoAVX512::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixFourAVX512::Layer<
+            sventt::RadixFourAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixFourAVX512::TransformLength<UINT64_C(4096)> +
+            sventt::RadixFourAVX512::StageLength<UINT64_C(2048)> +
+            sventt::RadixFourAVX512::InverseFactor<UINT64_C(1)> +
+            sventt::RadixFourAVX512::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixEightAVX512::Layer<
+            sventt::RadixEightAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixEightAVX512::TransformLength<UINT64_C(4096)> +
+            sventt::RadixEightAVX512::StageLength<UINT64_C(512)> +
+            sventt::RadixEightAVX512::InverseFactor<UINT64_C(1)> +
+            sventt::RadixEightAVX512::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixEightAVX512::Layer<
+            sventt::RadixEightAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixEightAVX512::TransformLength<UINT64_C(4096)> +
+            sventt::RadixEightAVX512::StageLength<UINT64_C(64)> +
+            sventt::RadixEightAVX512::InverseFactor<UINT64_C(1)> +
+            sventt::RadixEightAVX512::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>,
+        sventt::RadixEightAVX512::Layer<
+            sventt::RadixEightAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixEightAVX512::TransformLength<UINT64_C(4096)> +
+            sventt::RadixEightAVX512::StageLength<UINT64_C(8)> +
+            sventt::RadixEightAVX512::InverseFactor<UINT64_C(4096)> +
+            sventt::RadixEightAVX512::TwiddleMode<
+                sventt::TwiddleTableMode::precomputed_only>>>>;
 #endif
 
 } // namespace

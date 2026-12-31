@@ -37,7 +37,7 @@ def main():
     print(',\n'.join(
         f'std::tuple<' + ', '.join([
             f'std::integral_constant<std::uint64_t, {m}>',
-            f'sventt::Modulus<UINT64_C({N:#018x}), UINT64_C({omega})>',
+            f'sventt::Modulus::Layer<sventt::Modulus::ModulusValue<UINT64_C({N:#018x})> + sventt::Modulus::Generator<UINT64_C({omega})>>',
             f'std::integral_constant<std::uint64_t, {n}>',
         ])
         + '>'

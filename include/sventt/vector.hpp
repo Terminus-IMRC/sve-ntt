@@ -58,6 +58,8 @@ static inline void touch_pages_cyclically(
   }
 }
 
+enum class MemoryOption { normal, huge_pages };
+
 template <class value_type_> class PageMemory {
 
 public:
@@ -83,7 +85,8 @@ private:
 public:
   PageMemory(void) = default;
 
-  PageMemory(const size_type length, const bool allocate_huge_pages) {
+  PageMemory(const size_type length,
+             const MemoryOption allocate_huge_pages = MemoryOption::normal) {
     reset(length, allocate_huge_pages);
   }
 
@@ -98,8 +101,10 @@ public:
     ptr.reset();
   }
 
-  void reset(const size_type len, const bool allocate_huge_pages = false) {
-    reset(len, allocate_huge_pages ? size_type{21} : size_type{});
+  void reset(const size_type len,
+             const MemoryOption allocate_huge_pages = MemoryOption::normal) {
+    reset(len, allocate_huge_pages == MemoryOption::huge_pages ? size_type{21}
+                                                               : size_type{});
   }
 
   /*
@@ -212,7 +217,7 @@ public:
   AuxiliaryVector(void) = default;
 
   AuxiliaryVector(const size_type length,
-                  const bool allocate_huge_pages = false)
+                  const MemoryOption allocate_huge_pages = MemoryOption::normal)
       : length{}, memory{length, allocate_huge_pages} {}
 
   size_type size(void) const { return length; }

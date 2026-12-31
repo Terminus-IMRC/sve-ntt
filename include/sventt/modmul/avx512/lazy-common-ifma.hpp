@@ -30,11 +30,15 @@ template <class modulus_type> constexpr std::uint64_t get_bound(void) {
   return max_bound == 0 ? UINT64_C(1) : max_bound;
 }
 
-template <class modulus_type> constexpr bool inputs_fit_ifma(void) {
+template <class modulus_type>
+constexpr bool inputs_fit_ifma(const std::uint64_t bound) {
   constexpr std::uint64_t N{modulus_type::get_modulus()};
-  constexpr std::uint64_t bound{get_bound<modulus_type>()};
   return static_cast<unsigned __int128>(2) * bound * N <=
          avx512::ifma_modulus_limit;
+}
+
+template <class modulus_type> constexpr bool inputs_fit_ifma(void) {
+  return inputs_fit_ifma<modulus_type>(get_bound<modulus_type>());
 }
 
 } // namespace lazy_ifma

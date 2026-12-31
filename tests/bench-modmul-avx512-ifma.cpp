@@ -307,10 +307,14 @@ template <class modulus_type> void register_width(const std::string &width) {
   using fixed_ifma = sventt::FixedPoint64AVX512IFMA<modulus_type>;
   using padic_base = sventt::PAdic64AVX512<modulus_type>;
   using padic_ifma = sventt::PAdic64AVX512IFMA<modulus_type>;
-  using lazy_fixed_base = sventt::LazyFixedPoint64AVX512<modulus_type>;
-  using lazy_fixed_ifma = sventt::LazyFixedPoint64AVX512IFMA<modulus_type>;
-  using lazy_padic_base = sventt::LazyPAdic64AVX512<modulus_type>;
-  using lazy_padic_ifma = sventt::LazyPAdic64AVX512IFMA<modulus_type>;
+  using lazy_fixed_base = sventt::LazyFixedPoint64AVX512::Layer<
+      sventt::LazyFixedPoint64AVX512::ModulusType<modulus_type>>;
+  using lazy_fixed_ifma = sventt::LazyFixedPoint64AVX512IFMA::Layer<
+      sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_type>>;
+  using lazy_padic_base = sventt::LazyPAdic64AVX512::Layer<
+      sventt::LazyPAdic64AVX512::ModulusType<modulus_type>>;
+  using lazy_padic_ifma = sventt::LazyPAdic64AVX512IFMA::Layer<
+      sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_type>>;
   using extended_base = sventt::ExtendedHarvey64AVX512<modulus_type>;
 
   register_modmul<fixed_base>("FixedPoint/baseline", width);
@@ -339,16 +343,21 @@ int main(int argc, char **argv) {
 
   using namespace sventt;
 
-  register_width<Modulus<UINT64_C(0x0000'ffff'ffff'c001), UINT64_C(5)>>(
-      "48-bit");
-  register_width<Modulus<UINT64_C(0x0001'ffff'ffff'9001), UINT64_C(3)>>(
-      "49-bit");
-  register_width<Modulus<UINT64_C(0x0003'ffff'ffff'c001), UINT64_C(11)>>(
-      "50-bit");
-  register_width<Modulus<UINT64_C(0x0007'ffff'ffff'5001), UINT64_C(5)>>(
-      "51-bit");
-  register_width<Modulus<UINT64_C(0x000f'ffff'ffff'f001), UINT64_C(19)>>(
-      "52-bit");
+  register_width<sventt::Modulus::Layer<
+      sventt::Modulus::ModulusValue<UINT64_C(0x0000'ffff'ffff'c001)> +
+      sventt::Modulus::Generator<UINT64_C(5)>>>("48-bit");
+  register_width<sventt::Modulus::Layer<
+      sventt::Modulus::ModulusValue<UINT64_C(0x0001'ffff'ffff'9001)> +
+      sventt::Modulus::Generator<UINT64_C(3)>>>("49-bit");
+  register_width<sventt::Modulus::Layer<
+      sventt::Modulus::ModulusValue<UINT64_C(0x0003'ffff'ffff'c001)> +
+      sventt::Modulus::Generator<UINT64_C(11)>>>("50-bit");
+  register_width<sventt::Modulus::Layer<
+      sventt::Modulus::ModulusValue<UINT64_C(0x0007'ffff'ffff'5001)> +
+      sventt::Modulus::Generator<UINT64_C(5)>>>("51-bit");
+  register_width<sventt::Modulus::Layer<
+      sventt::Modulus::ModulusValue<UINT64_C(0x000f'ffff'ffff'f001)> +
+      sventt::Modulus::Generator<UINT64_C(19)>>>("52-bit");
 
   benchmark::RunSpecifiedBenchmarks();
   benchmark::Shutdown();
