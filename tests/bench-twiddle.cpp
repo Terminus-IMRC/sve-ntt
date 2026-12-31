@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cinttypes>
 #include <cstdint>
 #include <cstdio>
 #include <vector>
@@ -70,9 +71,8 @@ void measure(const char *const label, const char *const mode) {
   }
   std::sort(samples.begin(), samples.end());
   const double seconds{samples[samples.size() / 2]};
-  std::printf("BENCH,%s,%s,%s,%llu,%.6f,%.2f\n", label, mode,
-              is_inverse ? "inverse" : "forward",
-              static_cast<unsigned long long>(m), seconds * 1e9,
+  std::printf("BENCH,%s,%s,%s,%" PRIu64 ",%.6f,%.2f\n", label, mode,
+              is_inverse ? "inverse" : "forward", m, seconds * 1e9,
               seconds * 1e9 / static_cast<double>(m));
 }
 

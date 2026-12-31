@@ -195,10 +195,27 @@ detailed enough to reproduce the work. Include:
 ## Code and commit conventions
 
 - C++20, LLVM-based `.clang-format`.
+- Keep source code minimal and avoid adding unnecessary information or
+  boilerplate; write only the minimum necessary code. Prefer modern C++20
+  language and standard-library features (for example ranges algorithms,
+  structured bindings, and `if constexpr`) where they shorten and clarify the
+  code, within the constraints above and consistent with surrounding code.
+- For tests and benchmarks, use the simplest deterministic randomness:
+  `std::default_random_engine` with `std::uniform_int_distribution` and
+  `std::ranges::generate` is sufficient; avoid `std::mt19937_64`, modulo
+  reduction, or manual fill loops unless a specific requirement justifies it.
 - Prefer fixed-width integer types (`std::uint64_t`, `std::int64_t`, etc.)
   over `long` / `int`, except where an API requires another type (for example
   OpenMP or SIMD intrinsic signatures). Use `UINT64_C(...)` / `INT64_C(...)`
   for 64-bit integer constants.
+- In `printf`/`fprintf`-style formatting, use `<cinttypes>` macros (`PRIu64`,
+  `PRId64`, etc.) for fixed-width integer types instead of casting arguments
+  to `unsigned long long` or similar types.
+- Prefer type-safe standard algorithms such as `std::ranges::copy` and
+  `std::ranges::fill` over `std::memcpy`/`std::memset` when operating on typed
+  containers or spans. Use `std::bit_cast` for same-size object-representation
+  reinterpretation, and keep `<cstring>` operations only for raw byte buffers
+  or explicitly benchmarked memory primitives.
 - Do not use `static_cast` where an implicit conversion suffices.
 - Do not repeatedly call `set1` on the same scalar within a function; keep the
   broadcast vector in a named variable and reuse it.

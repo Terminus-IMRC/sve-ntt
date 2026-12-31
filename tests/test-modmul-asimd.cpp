@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright © 2025 Yukimasa Sugizaki
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <random>
@@ -46,16 +47,15 @@ void verify_modmul(const std::uint64_t N, const std::uint64_t seed) {
       std::is_same_v<modulus_type,
                      sventt::Modulus<modulus_type::get_modulus(), 3>>);
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
 
   for (std::uint64_t i{}; i < UINT64_C(1000); ++i) {
     lanes_array a, b, w, w1;
-    for (std::uint64_t lane{}; lane < 2; ++lane) {
-      a[lane] = rng() % N;
-      b[lane] = rng() % N;
-      w[lane] = rng() % N;
-      w1[lane] = rng() % N;
-    }
+    std::ranges::generate(a, [&rng, &dist] { return dist(rng); });
+    std::ranges::generate(b, [&rng, &dist] { return dist(rng); });
+    std::ranges::generate(w, [&rng, &dist] { return dist(rng); });
+    std::ranges::generate(w1, [&rng, &dist] { return dist(rng); });
 
     lanes_array a_rep, b_rep, w_rep, w1_rep;
     for (std::uint64_t lane{}; lane < 2; ++lane) {
@@ -236,10 +236,11 @@ TEST(ASIMD, MultiplyHelpers) {
     }
   }
 
-  std::mt19937_64 rng{UINT64_C(42)};
+  std::default_random_engine rng{42};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), UINT64_MAX};
   for (std::uint64_t i{}; i < UINT64_C(10000); ++i) {
-    const std::uint64_t a0{rng()}, a1{rng()};
-    const std::uint64_t b0{rng()}, b1{rng()};
+    const std::uint64_t a0{dist(rng)}, a1{dist(rng)};
+    const std::uint64_t b0{dist(rng)}, b1{dist(rng)};
     const lanes_array a_values{a0, a1};
     const lanes_array b_values{b0, b1};
     const uint64x2_t va{load_lanes(a_values)};

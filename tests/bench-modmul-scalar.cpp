@@ -26,7 +26,7 @@ void verify_scalar_modmul(const std::string &label) {
   using modulus_type = typename modmul_type::modulus_type;
   constexpr std::uint64_t N{modulus_type::get_modulus()};
 
-  std::mt19937_64 rng{modmul_bench::seed};
+  std::default_random_engine rng{modmul_bench::seed};
 
   for (std::uint64_t i{}; i < 64; ++i) {
     const std::uint64_t a{modmul_bench::random_residue(rng, N)};
@@ -54,7 +54,7 @@ void benchmark_scalar_operation(benchmark::State &state) {
   constexpr std::uint64_t N{modulus_type::get_modulus()};
   constexpr std::uint64_t repetitions{64};
 
-  std::mt19937_64 rng{modmul_bench::seed};
+  std::default_random_engine rng{modmul_bench::seed};
 
   if constexpr (operation == scalar_operation::precompute) {
     std::uint64_t b{

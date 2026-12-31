@@ -11,10 +11,12 @@
 namespace sventt {
 
 template <class modmul_type_, std::uint64_t m, std::uint64_t n,
-          std::uint64_t inverse_factor = 1, bool store_precomputation = true>
+          std::uint64_t inverse_factor = 1, bool store_precomputation = true,
+          class column_packing_type = void, class twiddle_packing_type = void>
 class LazyRadixEightAVX512Layer
     : public RadixEightAVX512Layer<modmul_type_, m, n, inverse_factor,
-                                   store_precomputation> {
+                                   store_precomputation, true,
+                                   column_packing_type, twiddle_packing_type> {
 
 public:
   using modmul_type = modmul_type_;

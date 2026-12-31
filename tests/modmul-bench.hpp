@@ -11,7 +11,7 @@
 
 namespace modmul_bench {
 
-inline constexpr std::uint64_t seed{UINT64_C(0x243f'6a88'85a3'08d3)};
+inline constexpr std::uint64_t seed{UINT64_C(12345)};
 
 using modulus_62_type =
     sventt::Modulus<UINT64_C(0x3a00'0000'0000'0001), UINT64_C(3)>;
@@ -24,9 +24,10 @@ using modulus_low32_one_type =
 using modulus_goldilocks_type =
     sventt::Modulus<UINT64_C(0xffff'ffff'0000'0001), UINT64_C(3)>;
 
-inline std::uint64_t random_residue(std::mt19937_64 &rng,
+inline std::uint64_t random_residue(std::default_random_engine &rng,
                                     const std::uint64_t N) {
-  return rng() % N;
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
+  return dist(rng);
 }
 
 inline std::uint64_t add_mod(const std::uint64_t a, const std::uint64_t b,
