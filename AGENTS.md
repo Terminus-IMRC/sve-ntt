@@ -208,6 +208,9 @@ detailed enough to reproduce the work. Include:
   over `long` / `int`, except where an API requires another type (for example
   OpenMP or SIMD intrinsic signatures). Use `UINT64_C(...)` / `INT64_C(...)`
   for 64-bit integer constants.
+- In `printf`/`fprintf`-style formatting, use `<cinttypes>` macros (`PRIu64`,
+  `PRId64`, etc.) for fixed-width integer types instead of casting arguments
+  to `unsigned long long` or similar types.
 - Do not use `static_cast` where an implicit conversion suffices.
 - Do not repeatedly call `set1` on the same scalar within a function; keep the
   broadcast vector in a named variable and reuse it.
