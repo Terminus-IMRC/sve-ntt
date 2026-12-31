@@ -8,25 +8,6 @@ set(CMAKE_CXX_STANDARD 20)
 add_compile_options(-W -Wall -Wextra)
 set(CMAKE_CXX_FLAGS_DEBUG "-g -fno-omit-frame-pointer -fsanitize=address")
 
-function(sventt_check_source var source)
-  set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
-  try_compile(${var} SOURCE_FROM_CONTENT check.cpp "${source}" NO_CACHE)
-  set(${var}
-      "${${var}}"
-      PARENT_SCOPE)
-endfunction()
-
-sventt_check_source(SVENTT_HAS_SVE "static_assert(__ARM_FEATURE_SVE);")
-sventt_check_source(
-  SVENTT_SVE_FIXED_VECTOR_LENGTH
-  "static_assert(__ARM_FEATURE_SVE && __ARM_FEATURE_SVE_BITS != 0);")
-
-if(SVENTT_HAS_SVE AND NOT SVENTT_SVE_FIXED_VECTOR_LENGTH)
-  message(
-    WARNING "SVE backend is disabled because the vector length is not fixed at "
-            "compile time")
-endif()
-
 include(CTest)
 include(GNUInstallDirs)
 

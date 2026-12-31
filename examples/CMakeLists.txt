@@ -1,4 +1,4 @@
-if(NOT SVENTT_SVE_FIXED_VECTOR_LENGTH)
+if(NOT SVENTT_SVE_BUILD)
   return()
 endif()
 

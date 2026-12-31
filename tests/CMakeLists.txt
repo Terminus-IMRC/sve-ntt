@@ -2,6 +2,26 @@ if(NOT BUILD_TESTING)
   return()
 endif()
 
+# For try_compile(... NO_CACHE)
+function(sventt_check_source var source)
+  set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+  try_compile(${var} SOURCE_FROM_CONTENT check.cpp "${source}" NO_CACHE)
+  set(${var}
+      "${${var}}"
+      PARENT_SCOPE)
+endfunction()
+
+sventt_check_source(SVENTT_HAS_SVE "static_assert(__ARM_FEATURE_SVE);")
+sventt_check_source(
+  SVENTT_SVE_BUILD
+  "static_assert(__ARM_FEATURE_SVE && __ARM_FEATURE_SVE_BITS != 0);")
+
+if(SVENTT_HAS_SVE AND NOT SVENTT_SVE_BUILD)
+  message(
+    WARNING "SVE backend is disabled because the vector length is not fixed at "
+            "compile time")
+endif()
+
 find_package(GTest REQUIRED)
 find_package(benchmark REQUIRED)
 
@@ -79,7 +99,7 @@ target_compile_options(test-extended-harvey PRIVATE -fopenmp)
 target_link_libraries(test-extended-harvey Boost::boost GTest::gtest_main)
 gtest_discover_tests(test-extended-harvey)
 
-if(SVENTT_SVE_FIXED_VECTOR_LENGTH)
+if(SVENTT_SVE_BUILD)
   add_executable(test-modmul-sve test-modmul-sve.cpp)
   target_compile_options(test-modmul-sve PRIVATE ${SVENTT_CXX_FLAGS})
   target_link_libraries(test-modmul-sve ${SVENTT_LINK_LIBRARIES}
@@ -133,7 +153,7 @@ if(SVENTT_ASIMD_BUILD)
   target_link_libraries(bench-twiddle-asimd ${SVENTT_LINK_LIBRARIES})
 endif()
 
-if(SVENTT_SVE_FIXED_VECTOR_LENGTH)
+if(SVENTT_SVE_BUILD)
   add_executable(bench-twiddle-sve bench-twiddle.cpp)
   target_compile_definitions(bench-twiddle-sve PRIVATE BENCH_TWIDDLE_SVE)
   target_compile_options(bench-twiddle-sve PRIVATE ${SVENTT_CXX_FLAGS})
@@ -243,7 +263,7 @@ set(ntt_test_list
     recursive-scalar-fused-fourstep-two13
     recursive-scalar-fourstep-nonfriendly-two12
     recursive-scalar-fused-fourstep-nonfriendly-two12)
-if(SVENTT_SVE_FIXED_VECTOR_LENGTH)
+if(SVENTT_SVE_BUILD)
   list(
     APPEND
     ntt_test_list
