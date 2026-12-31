@@ -35,7 +35,8 @@ set(SVENTT_LINK_LIBRARIES Boost::boost -fopenmp)
 include_directories(../include .)
 
 sventt_check_source(SVENTT_HAS_AVX2 "static_assert(__AVX2__);")
-sventt_check_source(SVENTT_HAS_AVX512 "static_assert(__AVX512F__);")
+sventt_check_source(SVENTT_HAS_AVX512
+                    "static_assert(__AVX512F__ && __AVX512BW__);")
 sventt_check_source(SVENTT_HAS_AVX512IFMA "static_assert(__AVX512IFMA__);")
 sventt_check_source(SVENTT_HAS_ASIMD "static_assert(__ARM_NEON);")
 

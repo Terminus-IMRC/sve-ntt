@@ -80,25 +80,71 @@ alignas(64) inline constexpr std::array<std::array<std::uint8_t, 64>,
 
 #else
 
-inline constexpr std::uint64_t fallback56_value_mask{(UINT64_C(1) << 56) - 1};
+inline constexpr std::uint32_t pack56_word_keep_mask32{UINT32_C(0x0fff'ffff)};
+inline constexpr std::uint32_t unpack56_word_keep_mask32{UINT32_C(0x7f7f'7f7f)};
 
-alignas(64) inline constexpr std::array<std::uint64_t,
-                                        8> fallback56_unpack_left_shift{
-    0, 8, 16, 24, 32, 40, 48, 56};
-alignas(64) inline constexpr std::array<std::uint64_t,
-                                        8> fallback56_unpack_right_shift{
-    0, 56, 48, 40, 32, 24, 16, 8};
-alignas(64) inline constexpr std::array<std::uint64_t,
-                                        8> fallback56_pack_left_shift{
-    56, 48, 40, 32, 24, 16, 8, 0};
-alignas(64) inline constexpr std::array<std::uint64_t,
-                                        8> fallback56_pack_right_shift{
-    0, 8, 16, 24, 32, 40, 48, 0};
-alignas(64) inline constexpr std::array<std::uint64_t, 8> fallback56_next_index{
-    1, 2, 3, 4, 5, 6, 7, 0};
+inline constexpr std::array<std::uint8_t, 64>
+make_pack56_byte_shuffle_index(void) {
+  std::array<std::uint8_t, 64> index{};
+  for (std::uint64_t lane{}; lane < 4; ++lane) {
+    for (std::uint64_t byte{}; byte < 7; ++byte) {
+      index[lane * 16 + byte] = byte;
+      index[lane * 16 + 7 + byte] = 8 + byte;
+    }
+    index[lane * 16 + 14] = 0x80;
+    index[lane * 16 + 15] = 0x80;
+  }
+  return index;
+}
+
+inline constexpr std::array<std::uint8_t, 64>
+make_unpack56_byte_shuffle_index(void) {
+  std::array<std::uint8_t, 64> index{};
+  for (std::uint64_t lane{}; lane < 4; ++lane) {
+    for (std::uint64_t byte{}; byte < 7; ++byte) {
+      index[lane * 16 + byte] = byte;
+      index[lane * 16 + 8 + byte] = 7 + byte;
+    }
+    index[lane * 16 + 7] = 0x80;
+    index[lane * 16 + 15] = 0x80;
+  }
+  return index;
+}
+
+inline constexpr std::array<std::uint16_t, 32>
+make_pack56_word_permute_index(void) {
+  std::array<std::uint16_t, 32> index{};
+  for (std::uint64_t lane{}; lane < 4; ++lane) {
+    for (std::uint64_t word{}; word < 7; ++word) {
+      index[lane * 7 + word] = lane * 8 + word;
+    }
+  }
+  return index;
+}
+
+inline constexpr std::array<std::uint16_t, 32>
+make_unpack56_word_permute_index(void) {
+  std::array<std::uint16_t, 32> index{};
+  for (std::uint64_t lane{}; lane < 4; ++lane) {
+    for (std::uint64_t word{}; word < 7; ++word) {
+      index[lane * 8 + word] = lane * 7 + word;
+    }
+  }
+  return index;
+}
+
 alignas(
-    64) inline constexpr std::array<std::uint64_t, 8> fallback56_previous_index{
-    0, 0, 1, 2, 3, 4, 5, 6};
+    64) inline constexpr std::array<std::uint8_t, 64> pack56_byte_shuffle_index{
+    make_pack56_byte_shuffle_index()};
+alignas(64) inline constexpr std::array<std::uint8_t,
+                                        64> unpack56_byte_shuffle_index{
+    make_unpack56_byte_shuffle_index()};
+alignas(64) inline constexpr std::array<std::uint16_t,
+                                        32> pack56_word_permute_index{
+    make_pack56_word_permute_index()};
+alignas(64) inline constexpr std::array<std::uint16_t,
+                                        32> unpack56_word_permute_index{
+    make_unpack56_word_permute_index()};
 
 inline constexpr std::array<std::array<std::uint64_t, 8>, 7>
 make_fallback56_pack_block_index(void) {
@@ -152,7 +198,7 @@ alignas(64) inline constexpr std::array<std::array<std::uint64_t, 8>,
  * Buffers are treated as byte arrays and may be unaligned. Group operations
  * read and write exactly bytes_per_group bytes per group. Eight groups (64
  * values, 448 bytes) form a block processed with aligned-width 64-byte vector
- * loads and stores and vpermt2b/vpermb shuffles. The count-based operations
+ * loads and stores and byte or 16-bit word shuffles. The count-based operations
  * store a whole padded final group: unused input lanes are packed as zero,
  * and unpack writes only count values. Input and output buffers must not
  * overlap.
@@ -193,18 +239,13 @@ public:
         _mm512_load_si512(avx512::packing_detail::pack56_index.data())};
     return _mm512_permutexvar_epi8(index, x);
 #else
-    using namespace avx512::packing_detail;
-    const __m512i mask{_mm512_set1_epi64(fallback56_value_mask)};
-    const __m512i values{_mm512_and_si512(x, mask)};
-    const __m512i next_index{_mm512_load_si512(fallback56_next_index.data())};
-    const __m512i next{_mm512_maskz_mov_epi64(
-        0x7f, _mm512_permutexvar_epi64(next_index, values))};
-    const __m512i right_shift{
-        _mm512_load_si512(fallback56_pack_right_shift.data())};
-    const __m512i left_shift{
-        _mm512_load_si512(fallback56_pack_left_shift.data())};
-    return _mm512_or_si512(_mm512_srlv_epi64(values, right_shift),
-                           _mm512_sllv_epi64(next, left_shift));
+    const __m512i shuffle_index{_mm512_load_si512(
+        avx512::packing_detail::pack56_byte_shuffle_index.data())};
+    const __m512i shuffled{_mm512_shuffle_epi8(x, shuffle_index)};
+    const __m512i permute_index{_mm512_load_si512(
+        avx512::packing_detail::pack56_word_permute_index.data())};
+    const __mmask32 keep_mask{avx512::packing_detail::pack56_word_keep_mask32};
+    return _mm512_maskz_permutexvar_epi16(keep_mask, permute_index, shuffled);
 #endif
   }
 
@@ -215,20 +256,15 @@ public:
     const __mmask64 keep_mask{avx512::packing_detail::unpack56_keep_mask};
     return _mm512_maskz_permutexvar_epi8(keep_mask, index, x);
 #else
-    using namespace avx512::packing_detail;
-    const __m512i words{_mm512_maskz_mov_epi64(0x7f, x)};
-    const __m512i previous_index{
-        _mm512_load_si512(fallback56_previous_index.data())};
-    const __m512i previous{_mm512_maskz_mov_epi64(
-        0xfe, _mm512_permutexvar_epi64(previous_index, words))};
-    const __m512i left_shift{
-        _mm512_load_si512(fallback56_unpack_left_shift.data())};
-    const __m512i right_shift{
-        _mm512_load_si512(fallback56_unpack_right_shift.data())};
-    const __m512i left{_mm512_sllv_epi64(words, left_shift)};
-    const __m512i right{_mm512_srlv_epi64(previous, right_shift)};
-    const __m512i mask{_mm512_set1_epi64(fallback56_value_mask)};
-    return _mm512_and_si512(_mm512_or_si512(left, right), mask);
+    const __m512i permute_index{_mm512_load_si512(
+        avx512::packing_detail::unpack56_word_permute_index.data())};
+    const __mmask32 keep_mask{
+        avx512::packing_detail::unpack56_word_keep_mask32};
+    const __m512i expanded{
+        _mm512_maskz_permutexvar_epi16(keep_mask, permute_index, x)};
+    const __m512i shuffle_index{_mm512_load_si512(
+        avx512::packing_detail::unpack56_byte_shuffle_index.data())};
+    return _mm512_shuffle_epi8(expanded, shuffle_index);
 #endif
   }
 
