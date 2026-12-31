@@ -211,6 +211,11 @@ detailed enough to reproduce the work. Include:
 - In `printf`/`fprintf`-style formatting, use `<cinttypes>` macros (`PRIu64`,
   `PRId64`, etc.) for fixed-width integer types instead of casting arguments
   to `unsigned long long` or similar types.
+- Prefer type-safe standard algorithms such as `std::ranges::copy` and
+  `std::ranges::fill` over `std::memcpy`/`std::memset` when operating on typed
+  containers or spans. Use `std::bit_cast` for same-size object-representation
+  reinterpretation, and keep `<cstring>` operations only for raw byte buffers
+  or explicitly benchmarked memory primitives.
 - Do not use `static_cast` where an implicit conversion suffices.
 - Do not repeatedly call `set1` on the same scalar within a function; keep the
   broadcast vector in a named variable and reuse it.
