@@ -195,15 +195,15 @@ detailed enough to reproduce the work. Include:
 ## Code and commit conventions
 
 - C++20, LLVM-based `.clang-format`.
-- Prefer modern C++20 language and standard-library features (for example
-  ranges algorithms, structured bindings, and `if constexpr`) to reduce
-  boilerplate and code size, within the constraints above and without
-  obscuring clarity or consistency with surrounding code.
-- Do not add unnecessary state or entropy to tests and benchmarks. Prefer
-  simple deterministic randomness with `std::default_random_engine`,
-  `std::uniform_int_distribution`, and `std::ranges::generate` rather than
-  `std::mt19937_64`, modulo reduction, or manual fill loops, unless a specific
-  requirement justifies otherwise. Avoid unnecessarily large seed constants.
+- Keep source code minimal and avoid adding unnecessary information or
+  boilerplate; write only the minimum necessary code. Prefer modern C++20
+  language and standard-library features (for example ranges algorithms,
+  structured bindings, and `if constexpr`) where they shorten and clarify the
+  code, within the constraints above and consistent with surrounding code.
+- For tests and benchmarks, use the simplest deterministic randomness:
+  `std::default_random_engine` with `std::uniform_int_distribution` and
+  `std::ranges::generate` is sufficient; avoid `std::mt19937_64`, modulo
+  reduction, or manual fill loops unless a specific requirement justifies it.
 - Prefer fixed-width integer types (`std::uint64_t`, `std::int64_t`, etc.)
   over `long` / `int`, except where an API requires another type (for example
   OpenMP or SIMD intrinsic signatures). Use `UINT64_C(...)` / `INT64_C(...)`
