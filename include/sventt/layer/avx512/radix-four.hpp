@@ -4,8 +4,6 @@
 #ifndef SVENTT_LAYER_AVX512_RADIX_FOUR_HPP_INCLUDED
 #define SVENTT_LAYER_AVX512_RADIX_FOUR_HPP_INCLUDED
 
-#include <array>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
@@ -15,6 +13,7 @@
 #include <immintrin.h>
 
 #include "sventt/common/avx512.hpp"
+#include "sventt/layer/avx512/packing.hpp"
 
 namespace sventt {
 
@@ -29,113 +28,9 @@ template <class modmul_type_, std::uint64_t m, std::uint64_t n,
           class twiddle_packing_type = void>
 class RadixFourAVX512Layer {
   static constexpr std::uint64_t cntd{avx512::cntd};
-  static constexpr bool column_packed{!std::is_void_v<column_packing_type>};
   static constexpr bool twiddle_packed{!std::is_void_v<twiddle_packing_type>};
-
-  static inline __m512i load_column(const std::uint64_t *const src,
-                                    const std::uint64_t index) noexcept {
-    if constexpr (!column_packed) {
-      return avx512::load(&src[index]);
-    } else {
-      const std::uint64_t offset{(index / cntd) *
-                                 column_packing_type::vector_packed_bytes};
-      return column_packing_type::load_vector(
-          reinterpret_cast<const std::byte *>(src) + offset);
-    }
-  }
-
-  static inline void store_column(std::uint64_t *const dst,
-                                  const std::uint64_t index,
-                                  const __m512i x) noexcept {
-    if constexpr (!column_packed) {
-      avx512::store(&dst[index], x);
-    } else {
-      const std::uint64_t offset{(index / cntd) *
-                                 column_packing_type::vector_packed_bytes};
-      column_packing_type::store_vector(
-          reinterpret_cast<std::byte *>(dst) + offset, x);
-    }
-  }
-
-  static inline __m512i load_twiddle(const std::byte *&aux) noexcept {
-    if constexpr (!twiddle_packed) {
-      const __m512i x{
-          avx512::load(reinterpret_cast<const std::uint64_t *>(aux))};
-      aux += cntd * sizeof(std::uint64_t);
-      return x;
-    } else {
-      const __m512i x{twiddle_packing_type::load_vector(aux)};
-      aux += twiddle_packing_type::vector_packed_bytes;
-      return x;
-    }
-  }
-
-  static inline void broadcast_twiddle(__m512i &x0, __m512i &x1,
-                                       const std::byte *&aux) noexcept {
-    if constexpr (!twiddle_packed) {
-      const auto *const values{reinterpret_cast<const std::uint64_t *>(aux)};
-      x0 = avx512::set1(values[0]);
-      x1 = avx512::set1(values[1]);
-      aux += 2 * sizeof(std::uint64_t);
-    } else {
-      const __m512i chunk{twiddle_packing_type::load_vector(aux)};
-      aux += twiddle_packing_type::vector_packed_bytes;
-      alignas(64) std::uint64_t lanes[cntd];
-      avx512::store(lanes, chunk);
-      x0 = avx512::set1(lanes[0]);
-      x1 = avx512::set1(lanes[1]);
-    }
-  }
-
-  static inline void broadcast_twiddle(__m512i &x0, __m512i &x1, __m512i &x2,
-                                       __m512i &x3,
-                                       const std::byte *&aux) noexcept {
-    if constexpr (!twiddle_packed) {
-      const auto *const values{reinterpret_cast<const std::uint64_t *>(aux)};
-      x0 = avx512::set1(values[0]);
-      x1 = avx512::set1(values[1]);
-      x2 = avx512::set1(values[2]);
-      x3 = avx512::set1(values[3]);
-      aux += 4 * sizeof(std::uint64_t);
-    } else {
-      const __m512i chunk{twiddle_packing_type::load_vector(aux)};
-      aux += twiddle_packing_type::vector_packed_bytes;
-      alignas(64) std::uint64_t lanes[cntd];
-      avx512::store(lanes, chunk);
-      x0 = avx512::set1(lanes[0]);
-      x1 = avx512::set1(lanes[1]);
-      x2 = avx512::set1(lanes[2]);
-      x3 = avx512::set1(lanes[3]);
-    }
-  }
-
-  template <class vector_type>
-  static void append_twiddle_values(vector_type &aux,
-                                    const std::vector<std::uint64_t> &values) {
-    if constexpr (!twiddle_packed) {
-      for (const std::uint64_t value : values) {
-        aux.push_back(value);
-      }
-    } else {
-      const std::uint64_t padded_count{(values.size() + cntd - 1) / cntd *
-                                       cntd};
-      for (std::uint64_t base{}; base < padded_count; base += cntd) {
-        alignas(64) std::uint64_t lanes[cntd]{};
-        for (std::uint64_t i{}; i < cntd && base + i < values.size(); ++i) {
-          lanes[i] = values[base + i];
-        }
-
-        alignas(64) std::array<std::byte, 64> bytes{};
-        twiddle_packing_type::store_vector(bytes.data(), avx512::load(lanes));
-        constexpr std::uint64_t word_count{
-            twiddle_packing_type::vector_packed_bytes / sizeof(std::uint64_t)};
-        const auto words{std::bit_cast<std::array<std::uint64_t, 8>>(bytes)};
-        for (std::uint64_t word{}; word < word_count; ++word) {
-          aux.push_back(words[word]);
-        }
-      }
-    }
-  }
+  using packing_access =
+      avx512::layer_packing::Access<column_packing_type, twiddle_packing_type>;
 
   /*
    * Without stored precomputation, load or update each twiddle vector once
@@ -191,7 +86,7 @@ public:
           values.push_back(modmul_type::precompute(v.at(i)));
         }
       }
-      append_twiddle_values(aux, values);
+      packing_access::append_twiddle_values(aux, values);
     }};
 
     const std::uint64_t omega_n41{modulus_type::get_root_forward(4)};
@@ -209,7 +104,7 @@ public:
             values.push_back(w);
             values.push_back(modmul_type::precompute(w));
           }
-          append_twiddle_values(aux, values);
+          packing_access::append_twiddle_values(aux, values);
         } else {
           for (std::uint64_t omega : {
                    modulus_type::get_root_forward(n / cntd),
@@ -260,15 +155,15 @@ public:
             const __m512i factor, const __m512i factor_precomp) {
           if constexpr (store_precomputation) {
             if constexpr (store_multiplier) {
-              w = load_twiddle(aux);
-              wp = load_twiddle(aux);
+              w = packing_access::load_twiddle(aux);
+              wp = packing_access::load_twiddle(aux);
             } else {
-              wp = load_twiddle(aux);
+              wp = packing_access::load_twiddle(aux);
               w = modmul_type::reconstruct(wp);
             }
           } else {
             if (do_initialize) {
-              w = load_twiddle(aux);
+              w = packing_access::load_twiddle(aux);
             } else {
               w = modmul_type::multiply_normalize(w, factor, factor_precomp);
             }
@@ -280,8 +175,9 @@ public:
       __m512i omega_n_cntd{}, omega_n_cntd_precomp{}, omega_n_2cntd{},
           omega_n_2cntd_precomp{};
       if constexpr (!store_precomputation) {
-        broadcast_twiddle(omega_n_cntd, omega_n_cntd_precomp, omega_n_2cntd,
-                          omega_n_2cntd_precomp, aux);
+        packing_access::broadcast_twiddle(aux, omega_n_cntd,
+                                          omega_n_cntd_precomp, omega_n_2cntd,
+                                          omega_n_2cntd_precomp);
       }
       if constexpr (store_precomputation) {
         const std::byte *const aux_orig{aux};
@@ -292,10 +188,10 @@ public:
               omega_n_1i_n41_precomp, omega_n_2i_n20, omega_n_2i_n20_precomp;
           for (std::uint64_t i{}; i < n / 4; i += cntd) {
             __m512i x0, x1, x2, x3;
-            x0 = load_column(src, i + j + n / 4 * 0);
-            x1 = load_column(src, i + j + n / 4 * 1);
-            x2 = load_column(src, i + j + n / 4 * 2);
-            x3 = load_column(src, i + j + n / 4 * 3);
+            x0 = packing_access::load_column(src, i + j + n / 4 * 0);
+            x1 = packing_access::load_column(src, i + j + n / 4 * 1);
+            x2 = packing_access::load_column(src, i + j + n / 4 * 2);
+            x3 = packing_access::load_column(src, i + j + n / 4 * 3);
 
             load_or_precompute(omega_n_1i_n40, omega_n_1i_n40_precomp, i == 0,
                                omega_n_cntd, omega_n_cntd_precomp);
@@ -315,10 +211,10 @@ public:
             modmul_type::butterfly_forward(x2, x3, omega_n_2i_n20,
                                            omega_n_2i_n20_precomp);
 
-            store_column(dst, i + j + n / 4 * 0, x0);
-            store_column(dst, i + j + n / 4 * 1, x1);
-            store_column(dst, i + j + n / 4 * 2, x2);
-            store_column(dst, i + j + n / 4 * 3, x3);
+            packing_access::store_column(dst, i + j + n / 4 * 0, x0);
+            packing_access::store_column(dst, i + j + n / 4 * 1, x1);
+            packing_access::store_column(dst, i + j + n / 4 * 2, x2);
+            packing_access::store_column(dst, i + j + n / 4 * 3, x3);
           }
         }
 
@@ -342,10 +238,10 @@ public:
 
             for (std::uint64_t j{j_base}; j < j_base + n * j_tile; j += n) {
               __m512i x0, x1, x2, x3;
-              x0 = load_column(src, i + j + n / 4 * 0);
-              x1 = load_column(src, i + j + n / 4 * 1);
-              x2 = load_column(src, i + j + n / 4 * 2);
-              x3 = load_column(src, i + j + n / 4 * 3);
+              x0 = packing_access::load_column(src, i + j + n / 4 * 0);
+              x1 = packing_access::load_column(src, i + j + n / 4 * 1);
+              x2 = packing_access::load_column(src, i + j + n / 4 * 2);
+              x3 = packing_access::load_column(src, i + j + n / 4 * 3);
 
               modmul_type::butterfly_forward(x0, x2, omega_n_1i_n40,
                                              omega_n_1i_n40_precomp);
@@ -356,24 +252,24 @@ public:
               modmul_type::butterfly_forward(x2, x3, omega_n_2i_n20,
                                              omega_n_2i_n20_precomp);
 
-              store_column(dst, i + j + n / 4 * 0, x0);
-              store_column(dst, i + j + n / 4 * 1, x1);
-              store_column(dst, i + j + n / 4 * 2, x2);
-              store_column(dst, i + j + n / 4 * 3, x3);
+              packing_access::store_column(dst, i + j + n / 4 * 0, x0);
+              packing_access::store_column(dst, i + j + n / 4 * 1, x1);
+              packing_access::store_column(dst, i + j + n / 4 * 2, x2);
+              packing_access::store_column(dst, i + j + n / 4 * 3, x3);
             }
           }
         }
       }
     } else if constexpr (n == 4) {
       __m512i omega41, omega41_precomp;
-      broadcast_twiddle(omega41, omega41_precomp, aux);
+      packing_access::broadcast_twiddle(aux, omega41, omega41_precomp);
 
       for (std::uint64_t j{}; j < m; j += cntd * 4) {
         __m512i x0, x1, x2, x3;
-        x0 = load_column(src, j + cntd * 0);
-        x1 = load_column(src, j + cntd * 1);
-        x2 = load_column(src, j + cntd * 2);
-        x3 = load_column(src, j + cntd * 3);
+        x0 = packing_access::load_column(src, j + cntd * 0);
+        x1 = packing_access::load_column(src, j + cntd * 1);
+        x2 = packing_access::load_column(src, j + cntd * 2);
+        x3 = packing_access::load_column(src, j + cntd * 3);
         avx512::deinterleave(x0, x1, x2, x3);
 
         modmul_type::butterfly_forward(x0, x2);
@@ -383,24 +279,24 @@ public:
         modmul_type::butterfly_forward(x2, x3);
 
         avx512::interleave(x0, x1, x2, x3);
-        store_column(dst, j + cntd * 0, x0);
-        store_column(dst, j + cntd * 1, x1);
-        store_column(dst, j + cntd * 2, x2);
-        store_column(dst, j + cntd * 3, x3);
+        packing_access::store_column(dst, j + cntd * 0, x0);
+        packing_access::store_column(dst, j + cntd * 1, x1);
+        packing_access::store_column(dst, j + cntd * 2, x2);
+        packing_access::store_column(dst, j + cntd * 3, x3);
       }
     } else if constexpr (n == 16) {
       __m512i omega_i, omega_i_precomp, omega_i_n4, omega_i_n4_precomp,
           omega_2i, omega_2i_precomp;
       if constexpr (cntd == 8) {
-        omega_i = load_twiddle(aux);
+        omega_i = packing_access::load_twiddle(aux);
         omega_i_precomp = avx512::zip2(omega_i, omega_i);
         omega_i = avx512::zip1(omega_i, omega_i);
 
-        omega_i_n4 = load_twiddle(aux);
+        omega_i_n4 = packing_access::load_twiddle(aux);
         omega_i_n4_precomp = avx512::zip2(omega_i_n4, omega_i_n4);
         omega_i_n4 = avx512::zip1(omega_i_n4, omega_i_n4);
 
-        omega_2i = load_twiddle(aux);
+        omega_2i = packing_access::load_twiddle(aux);
         omega_2i_precomp = avx512::zip2(omega_2i, omega_2i);
         omega_2i = avx512::zip1(omega_2i, omega_2i);
       } else {
@@ -417,10 +313,10 @@ public:
          * 2: 16 17 18 19 20 21 22 23
          * 3: 24 25 26 27 28 29 30 31
          */
-        x0 = load_column(src, j + cntd * 0);
-        x1 = load_column(src, j + cntd * 1);
-        x2 = load_column(src, j + cntd * 2);
-        x3 = load_column(src, j + cntd * 3);
+        x0 = packing_access::load_column(src, j + cntd * 0);
+        x1 = packing_access::load_column(src, j + cntd * 1);
+        x2 = packing_access::load_column(src, j + cntd * 2);
+        x3 = packing_access::load_column(src, j + cntd * 3);
 
         /*
          * 0:  0 16  1 17  2 18  3 19
@@ -450,10 +346,10 @@ public:
         x2 = avx512::uzp2(y0, y2);
         x3 = avx512::uzp2(y1, y3);
 
-        store_column(dst, j + cntd * 0, x0);
-        store_column(dst, j + cntd * 1, x1);
-        store_column(dst, j + cntd * 2, x2);
-        store_column(dst, j + cntd * 3, x3);
+        packing_access::store_column(dst, j + cntd * 0, x0);
+        packing_access::store_column(dst, j + cntd * 1, x1);
+        packing_access::store_column(dst, j + cntd * 2, x2);
+        packing_access::store_column(dst, j + cntd * 3, x3);
       }
     } else {
       throw std::invalid_argument{"Unsupported AVX-512 vector length"};
@@ -484,7 +380,7 @@ public:
           values.push_back(modmul_type::precompute(v.at(i)));
         }
       }
-      append_twiddle_values(aux, values);
+      packing_access::append_twiddle_values(aux, values);
     }};
 
     const std::uint64_t omega_n41{modulus_type::get_root_inverse(4)};
@@ -502,7 +398,7 @@ public:
             values.push_back(w);
             values.push_back(modmul_type::precompute(w));
           }
-          append_twiddle_values(aux, values);
+          packing_access::append_twiddle_values(aux, values);
         } else {
           for (std::uint64_t omega : {
                    modulus_type::get_root_inverse(n / cntd),
@@ -537,7 +433,7 @@ public:
               modulus_type::multiply(omega_n_1, m_inv))};
           const std::vector<std::uint64_t> values{
               w0, modmul_type::precompute(w0), w1, modmul_type::precompute(w1)};
-          append_twiddle_values(aux, values);
+          packing_access::append_twiddle_values(aux, values);
         } else {
           std::uint64_t m_inv_i{m_inv};
           precompute(1, m_inv_i, {}, true);
@@ -571,15 +467,15 @@ public:
             const __m512i factor, const __m512i factor_precomp) {
           if constexpr (store_precomputation) {
             if constexpr (store_multiplier) {
-              w = load_twiddle(aux);
-              wp = load_twiddle(aux);
+              w = packing_access::load_twiddle(aux);
+              wp = packing_access::load_twiddle(aux);
             } else {
-              wp = load_twiddle(aux);
+              wp = packing_access::load_twiddle(aux);
               w = modmul_type::reconstruct(wp);
             }
           } else {
             if (do_initialize) {
-              w = load_twiddle(aux);
+              w = packing_access::load_twiddle(aux);
             } else {
               w = modmul_type::multiply_normalize(w, factor, factor_precomp);
             }
@@ -591,8 +487,9 @@ public:
       __m512i omega_n_cntd{}, omega_n_cntd_precomp{}, omega_n_2cntd{},
           omega_n_2cntd_precomp{};
       if constexpr (!store_precomputation) {
-        broadcast_twiddle(omega_n_cntd, omega_n_cntd_precomp, omega_n_2cntd,
-                          omega_n_2cntd_precomp, aux);
+        packing_access::broadcast_twiddle(aux, omega_n_cntd,
+                                          omega_n_cntd_precomp, omega_n_2cntd,
+                                          omega_n_2cntd_precomp);
       }
       if constexpr (store_precomputation) {
         const std::byte *const aux_orig{aux};
@@ -603,10 +500,10 @@ public:
               omega_n_1i_n41_precomp, omega_n_2i_n20, omega_n_2i_n20_precomp;
           for (std::uint64_t i{}; i < n / 4; i += cntd) {
             __m512i x0, x1, x2, x3;
-            x0 = load_column(src, i + j + n / 4 * 0);
-            x1 = load_column(src, i + j + n / 4 * 1);
-            x2 = load_column(src, i + j + n / 4 * 2);
-            x3 = load_column(src, i + j + n / 4 * 3);
+            x0 = packing_access::load_column(src, i + j + n / 4 * 0);
+            x1 = packing_access::load_column(src, i + j + n / 4 * 1);
+            x2 = packing_access::load_column(src, i + j + n / 4 * 2);
+            x3 = packing_access::load_column(src, i + j + n / 4 * 3);
 
             load_or_precompute(omega_n_2i_n20, omega_n_2i_n20_precomp, i == 0,
                                omega_n_2cntd, omega_n_2cntd_precomp);
@@ -626,10 +523,10 @@ public:
             modmul_type::butterfly_inverse(x1, x3, omega_n_1i_n41,
                                            omega_n_1i_n41_precomp);
 
-            store_column(dst, i + j + n / 4 * 0, x0);
-            store_column(dst, i + j + n / 4 * 1, x1);
-            store_column(dst, i + j + n / 4 * 2, x2);
-            store_column(dst, i + j + n / 4 * 3, x3);
+            packing_access::store_column(dst, i + j + n / 4 * 0, x0);
+            packing_access::store_column(dst, i + j + n / 4 * 1, x1);
+            packing_access::store_column(dst, i + j + n / 4 * 2, x2);
+            packing_access::store_column(dst, i + j + n / 4 * 3, x3);
           }
         }
 
@@ -653,10 +550,10 @@ public:
 
             for (std::uint64_t j{j_base}; j < j_base + n * j_tile; j += n) {
               __m512i x0, x1, x2, x3;
-              x0 = load_column(src, i + j + n / 4 * 0);
-              x1 = load_column(src, i + j + n / 4 * 1);
-              x2 = load_column(src, i + j + n / 4 * 2);
-              x3 = load_column(src, i + j + n / 4 * 3);
+              x0 = packing_access::load_column(src, i + j + n / 4 * 0);
+              x1 = packing_access::load_column(src, i + j + n / 4 * 1);
+              x2 = packing_access::load_column(src, i + j + n / 4 * 2);
+              x3 = packing_access::load_column(src, i + j + n / 4 * 3);
 
               modmul_type::butterfly_inverse(x0, x1, omega_n_2i_n20,
                                              omega_n_2i_n20_precomp);
@@ -667,10 +564,10 @@ public:
               modmul_type::butterfly_inverse(x1, x3, omega_n_1i_n41,
                                              omega_n_1i_n41_precomp);
 
-              store_column(dst, i + j + n / 4 * 0, x0);
-              store_column(dst, i + j + n / 4 * 1, x1);
-              store_column(dst, i + j + n / 4 * 2, x2);
-              store_column(dst, i + j + n / 4 * 3, x3);
+              packing_access::store_column(dst, i + j + n / 4 * 0, x0);
+              packing_access::store_column(dst, i + j + n / 4 * 1, x1);
+              packing_access::store_column(dst, i + j + n / 4 * 2, x2);
+              packing_access::store_column(dst, i + j + n / 4 * 3, x3);
             }
           }
         }
@@ -678,14 +575,14 @@ public:
     } else if constexpr (n == 4) {
       if constexpr (inverse_factor == 1) {
         __m512i omega41, omega41_precomp;
-        broadcast_twiddle(omega41, omega41_precomp, aux);
+        packing_access::broadcast_twiddle(aux, omega41, omega41_precomp);
 
         for (std::uint64_t j{}; j < m; j += cntd * 4) {
           __m512i x0, x1, x2, x3;
-          x0 = load_column(src, j + cntd * 0);
-          x1 = load_column(src, j + cntd * 1);
-          x2 = load_column(src, j + cntd * 2);
-          x3 = load_column(src, j + cntd * 3);
+          x0 = packing_access::load_column(src, j + cntd * 0);
+          x1 = packing_access::load_column(src, j + cntd * 1);
+          x2 = packing_access::load_column(src, j + cntd * 2);
+          x3 = packing_access::load_column(src, j + cntd * 3);
           avx512::deinterleave(x0, x1, x2, x3);
 
           modmul_type::butterfly_forward(x0, x1);
@@ -695,22 +592,22 @@ public:
           modmul_type::butterfly_forward(x1, x3);
 
           avx512::interleave(x0, x1, x2, x3);
-          store_column(dst, j + cntd * 0, x0);
-          store_column(dst, j + cntd * 1, x1);
-          store_column(dst, j + cntd * 2, x2);
-          store_column(dst, j + cntd * 3, x3);
+          packing_access::store_column(dst, j + cntd * 0, x0);
+          packing_access::store_column(dst, j + cntd * 1, x1);
+          packing_access::store_column(dst, j + cntd * 2, x2);
+          packing_access::store_column(dst, j + cntd * 3, x3);
         }
       } else {
         __m512i m_inv, m_inv_precomp, omega41_m_inv, omega41_m_inv_precomp;
-        broadcast_twiddle(m_inv, m_inv_precomp, omega41_m_inv,
-                          omega41_m_inv_precomp, aux);
+        packing_access::broadcast_twiddle(aux, m_inv, m_inv_precomp,
+                                          omega41_m_inv, omega41_m_inv_precomp);
 
         for (std::uint64_t j{}; j < m; j += cntd * 4) {
           __m512i x0, x1, x2, x3;
-          x0 = load_column(src, j + cntd * 0);
-          x1 = load_column(src, j + cntd * 1);
-          x2 = load_column(src, j + cntd * 2);
-          x3 = load_column(src, j + cntd * 3);
+          x0 = packing_access::load_column(src, j + cntd * 0);
+          x1 = packing_access::load_column(src, j + cntd * 1);
+          x2 = packing_access::load_column(src, j + cntd * 2);
+          x3 = packing_access::load_column(src, j + cntd * 3);
           avx512::deinterleave(x0, x1, x2, x3);
 
           modmul_type::butterfly_forward(x0, x1, m_inv, m_inv_precomp);
@@ -722,25 +619,25 @@ public:
           modmul_type::butterfly_forward(x1, x3);
 
           avx512::interleave(x0, x1, x2, x3);
-          store_column(dst, j + cntd * 0, x0);
-          store_column(dst, j + cntd * 1, x1);
-          store_column(dst, j + cntd * 2, x2);
-          store_column(dst, j + cntd * 3, x3);
+          packing_access::store_column(dst, j + cntd * 0, x0);
+          packing_access::store_column(dst, j + cntd * 1, x1);
+          packing_access::store_column(dst, j + cntd * 2, x2);
+          packing_access::store_column(dst, j + cntd * 3, x3);
         }
       }
     } else if constexpr (n == 16) {
       __m512i omega_i, omega_i_precomp, omega_i_n4, omega_i_n4_precomp,
           omega_2i, omega_2i_precomp;
       if constexpr (cntd == 8) {
-        omega_i = load_twiddle(aux);
+        omega_i = packing_access::load_twiddle(aux);
         omega_i_precomp = avx512::zip2(omega_i, omega_i);
         omega_i = avx512::zip1(omega_i, omega_i);
 
-        omega_i_n4 = load_twiddle(aux);
+        omega_i_n4 = packing_access::load_twiddle(aux);
         omega_i_n4_precomp = avx512::zip2(omega_i_n4, omega_i_n4);
         omega_i_n4 = avx512::zip1(omega_i_n4, omega_i_n4);
 
-        omega_2i = load_twiddle(aux);
+        omega_2i = packing_access::load_twiddle(aux);
         omega_2i_precomp = avx512::zip2(omega_2i, omega_2i);
         omega_2i = avx512::zip1(omega_2i, omega_2i);
       } else {
@@ -757,10 +654,10 @@ public:
          * 2: 16 17 18 19 20 21 22 23
          * 3: 24 25 26 27 28 29 30 31
          */
-        x0 = load_column(src, j + cntd * 0);
-        x1 = load_column(src, j + cntd * 1);
-        x2 = load_column(src, j + cntd * 2);
-        x3 = load_column(src, j + cntd * 3);
+        x0 = packing_access::load_column(src, j + cntd * 0);
+        x1 = packing_access::load_column(src, j + cntd * 1);
+        x2 = packing_access::load_column(src, j + cntd * 2);
+        x3 = packing_access::load_column(src, j + cntd * 3);
 
         /*
          * 0:  0 16  1 17  2 18  3 19
@@ -790,10 +687,10 @@ public:
         x2 = avx512::uzp2(y0, y2);
         x3 = avx512::uzp2(y1, y3);
 
-        store_column(dst, j + cntd * 0, x0);
-        store_column(dst, j + cntd * 1, x1);
-        store_column(dst, j + cntd * 2, x2);
-        store_column(dst, j + cntd * 3, x3);
+        packing_access::store_column(dst, j + cntd * 0, x0);
+        packing_access::store_column(dst, j + cntd * 1, x1);
+        packing_access::store_column(dst, j + cntd * 2, x2);
+        packing_access::store_column(dst, j + cntd * 3, x3);
       }
     } else {
       throw std::invalid_argument{"Unsupported AVX-512 vector length"};
