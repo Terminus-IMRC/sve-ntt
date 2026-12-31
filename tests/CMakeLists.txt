@@ -2,7 +2,6 @@ if(NOT BUILD_TESTING)
   return()
 endif()
 
-# For try_compile(... NO_CACHE)
 function(sventt_check_source var source)
   set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
   try_compile(${var} SOURCE_FROM_CONTENT check.cpp "${source}" NO_CACHE)
@@ -13,10 +12,10 @@ endfunction()
 
 sventt_check_source(SVENTT_HAS_SVE "static_assert(__ARM_FEATURE_SVE);")
 sventt_check_source(
-  SVENTT_SVE_BUILD
+  SVENTT_SVE_VECTOR_LENGTH_FIXED
   "static_assert(__ARM_FEATURE_SVE && __ARM_FEATURE_SVE_BITS != 0);")
 
-if(SVENTT_HAS_SVE AND NOT SVENTT_SVE_BUILD)
+if(SVENTT_HAS_SVE AND NOT SVENTT_SVE_VECTOR_LENGTH_FIXED)
   message(
     WARNING "SVE backend is disabled because the vector length is not fixed at "
             "compile time")
@@ -35,10 +34,10 @@ set(SVENTT_LINK_LIBRARIES Boost::boost -fopenmp)
 
 include_directories(../include .)
 
-sventt_check_source(SVENTT_AVX2_BUILD "static_assert(__AVX2__);")
-sventt_check_source(SVENTT_AVX512_BUILD "static_assert(__AVX512F__);")
-sventt_check_source(SVENTT_AVX512IFMA_BUILD "static_assert(__AVX512IFMA__);")
-sventt_check_source(SVENTT_ASIMD_BUILD "static_assert(__ARM_NEON);")
+sventt_check_source(SVENTT_HAS_AVX2 "static_assert(__AVX2__);")
+sventt_check_source(SVENTT_HAS_AVX512 "static_assert(__AVX512F__);")
+sventt_check_source(SVENTT_HAS_AVX512IFMA "static_assert(__AVX512IFMA__);")
+sventt_check_source(SVENTT_HAS_ASIMD "static_assert(__ARM_NEON);")
 
 add_executable(test-ntt-reference test-ntt-reference.cpp)
 target_compile_options(test-ntt-reference PRIVATE -fopenmp)
@@ -99,7 +98,7 @@ target_compile_options(test-extended-harvey PRIVATE -fopenmp)
 target_link_libraries(test-extended-harvey Boost::boost GTest::gtest_main)
 gtest_discover_tests(test-extended-harvey)
 
-if(SVENTT_SVE_BUILD)
+if(SVENTT_SVE_VECTOR_LENGTH_FIXED)
   add_executable(test-modmul-sve test-modmul-sve.cpp)
   target_compile_options(test-modmul-sve PRIVATE ${SVENTT_CXX_FLAGS})
   target_link_libraries(test-modmul-sve ${SVENTT_LINK_LIBRARIES}
@@ -123,7 +122,7 @@ if(SVENTT_SVE_BUILD)
                         benchmark::benchmark)
 endif()
 
-if(SVENTT_ASIMD_BUILD)
+if(SVENTT_HAS_ASIMD)
   add_executable(test-modmul-asimd test-modmul-asimd.cpp)
   target_compile_options(test-modmul-asimd PRIVATE ${SVENTT_CXX_FLAGS})
   target_link_libraries(test-modmul-asimd ${SVENTT_LINK_LIBRARIES}
@@ -146,21 +145,21 @@ add_executable(bench-lazy-ntt bench-lazy-ntt.cpp)
 target_compile_options(bench-lazy-ntt PRIVATE ${SVENTT_CXX_FLAGS})
 target_link_libraries(bench-lazy-ntt ${SVENTT_LINK_LIBRARIES})
 
-if(SVENTT_ASIMD_BUILD)
+if(SVENTT_HAS_ASIMD)
   add_executable(bench-twiddle-asimd bench-twiddle.cpp)
   target_compile_definitions(bench-twiddle-asimd PRIVATE BENCH_TWIDDLE_ASIMD)
   target_compile_options(bench-twiddle-asimd PRIVATE ${SVENTT_CXX_FLAGS})
   target_link_libraries(bench-twiddle-asimd ${SVENTT_LINK_LIBRARIES})
 endif()
 
-if(SVENTT_SVE_BUILD)
+if(SVENTT_SVE_VECTOR_LENGTH_FIXED)
   add_executable(bench-twiddle-sve bench-twiddle.cpp)
   target_compile_definitions(bench-twiddle-sve PRIVATE BENCH_TWIDDLE_SVE)
   target_compile_options(bench-twiddle-sve PRIVATE ${SVENTT_CXX_FLAGS})
   target_link_libraries(bench-twiddle-sve ${SVENTT_LINK_LIBRARIES})
 endif()
 
-if(SVENTT_AVX512_BUILD)
+if(SVENTT_HAS_AVX512)
   add_executable(bench-twiddle-avx512 bench-twiddle.cpp)
   target_compile_definitions(bench-twiddle-avx512 PRIVATE BENCH_TWIDDLE_AVX512)
   target_compile_options(bench-twiddle-avx512 PRIVATE ${SVENTT_CXX_FLAGS})
@@ -171,7 +170,7 @@ add_executable(bench-inverse-fusion bench-inverse-fusion.cpp)
 target_compile_options(bench-inverse-fusion PRIVATE ${SVENTT_CXX_FLAGS})
 target_link_libraries(bench-inverse-fusion ${SVENTT_LINK_LIBRARIES})
 
-if(SVENTT_AVX2_BUILD)
+if(SVENTT_HAS_AVX2)
   add_executable(test-modmul-avx2 test-modmul-avx2.cpp)
   target_compile_options(test-modmul-avx2 PRIVATE ${SVENTT_CXX_FLAGS})
   target_link_libraries(test-modmul-avx2 ${SVENTT_LINK_LIBRARIES}
@@ -190,7 +189,7 @@ if(SVENTT_AVX2_BUILD)
                         benchmark::benchmark)
 endif()
 
-if(SVENTT_AVX512_BUILD)
+if(SVENTT_HAS_AVX512)
   add_executable(test-modmul-avx512 test-modmul-avx512.cpp)
   target_compile_options(test-modmul-avx512 PRIVATE ${SVENTT_CXX_FLAGS})
   target_link_libraries(test-modmul-avx512 ${SVENTT_LINK_LIBRARIES}
@@ -209,7 +208,7 @@ if(SVENTT_AVX512_BUILD)
                         benchmark::benchmark)
 endif()
 
-if(SVENTT_AVX512IFMA_BUILD)
+if(SVENTT_HAS_AVX512IFMA)
   add_executable(test-modmul-avx512-ifma test-modmul-avx512-ifma.cpp)
   target_compile_options(test-modmul-avx512-ifma PRIVATE ${SVENTT_CXX_FLAGS})
   target_link_libraries(test-modmul-avx512-ifma ${SVENTT_LINK_LIBRARIES}
@@ -222,7 +221,7 @@ if(SVENTT_AVX512IFMA_BUILD)
                         benchmark::benchmark)
 endif()
 
-if(SVENTT_AVX512_BUILD)
+if(SVENTT_HAS_AVX512)
   add_executable(test-packing-avx512 test-packing-avx512.cpp)
   target_compile_options(test-packing-avx512 PRIVATE ${SVENTT_CXX_FLAGS})
   target_link_libraries(test-packing-avx512 ${SVENTT_LINK_LIBRARIES}
@@ -233,7 +232,7 @@ if(SVENTT_AVX512_BUILD)
   target_compile_options(bench-packing-avx512 PRIVATE ${SVENTT_CXX_FLAGS})
   target_link_libraries(bench-packing-avx512 ${SVENTT_LINK_LIBRARIES})
 
-  if(SVENTT_AVX512IFMA_BUILD)
+  if(SVENTT_HAS_AVX512IFMA)
     add_executable(test-packing-ntt-avx512 test-packing-ntt-avx512.cpp)
     target_compile_options(test-packing-ntt-avx512 PRIVATE ${SVENTT_CXX_FLAGS})
     target_link_libraries(test-packing-ntt-avx512 ${SVENTT_LINK_LIBRARIES}
@@ -263,7 +262,7 @@ set(ntt_test_list
     recursive-scalar-fused-fourstep-two13
     recursive-scalar-fourstep-nonfriendly-two12
     recursive-scalar-fused-fourstep-nonfriendly-two12)
-if(SVENTT_SVE_BUILD)
+if(SVENTT_SVE_VECTOR_LENGTH_FIXED)
   list(
     APPEND
     ntt_test_list
@@ -282,7 +281,7 @@ if(SVENTT_SVE_BUILD)
     recursive-sve-blocked-two13
     recursive-sve-fused-blocked-two13)
 endif()
-if(SVENTT_ASIMD_BUILD)
+if(SVENTT_HAS_ASIMD)
   list(
     APPEND
     ntt_test_list
@@ -301,7 +300,7 @@ if(SVENTT_ASIMD_BUILD)
     recursive-asimd-fused-fourstep-two13
     recursive-asimd-fused-blocked-two13)
 endif()
-if(SVENTT_AVX2_BUILD)
+if(SVENTT_HAS_AVX2)
   list(
     APPEND
     ntt_test_list
@@ -325,7 +324,7 @@ if(SVENTT_AVX2_BUILD)
     recursive-avx2-blocked-nonfriendly-two11
     recursive-avx2-fused-blocked-nonfriendly-two11)
 endif()
-if(SVENTT_AVX512_BUILD)
+if(SVENTT_HAS_AVX512)
   list(
     APPEND
     ntt_test_list
@@ -344,7 +343,7 @@ if(SVENTT_AVX512_BUILD)
     recursive-avx512-fused-fourstep-two13
     recursive-avx512-fused-blocked-two13)
 endif()
-if(SVENTT_AVX512IFMA_BUILD)
+if(SVENTT_HAS_AVX512IFMA)
   list(
     APPEND
     ntt_test_list
