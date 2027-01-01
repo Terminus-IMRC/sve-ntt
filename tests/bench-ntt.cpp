@@ -27,8 +27,9 @@ allocate_buffer(const std::uint64_t m, const std::uint64_t num_buffers) {
   constexpr bool allocate_huge_pages{false};
   const std::uint64_t page_size =
       allocate_huge_pages ? (std::uint64_t{1} << 21) : (std::uint64_t{1} << 16);
-  sventt::PageMemory<std::uint64_t> buffer{m * num_buffers,
-                                           allocate_huge_pages};
+  sventt::PageMemory<std::uint64_t> buffer{
+      m * num_buffers, allocate_huge_pages ? sventt::MemoryOption::huge_pages
+                                           : sventt::MemoryOption::normal};
 /* TODO: Take the number of NUMA domains as an argument. */
 #pragma omp parallel
   {
@@ -77,7 +78,7 @@ static void benchmark_ntt(benchmark::State &state) {
     }
   }
 
-  const ntt_type ntt{!is_inverse, is_inverse, false};
+  const ntt_type ntt{sventt::MemoryOption::normal};
 
   for (auto _ : state) {
     benchmark::DoNotOptimize(src);
@@ -128,7 +129,7 @@ static void benchmark_ntt_in_place(benchmark::State &state) {
     }
   }
 
-  const ntt_type ntt{!is_inverse, is_inverse, false};
+  const ntt_type ntt{sventt::MemoryOption::normal};
 
   for (auto _ : state) {
     benchmark::DoNotOptimize(src);

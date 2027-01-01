@@ -10,6 +10,7 @@
 #include <arm_sve.h>
 
 #include "sventt/common/sve.hpp"
+#include "sventt/options.hpp"
 #include "sventt/transposition/sve/common.hpp"
 
 namespace sventt {
@@ -338,189 +339,215 @@ public:
   }
 };
 
-template <std::uint64_t block_rows, std::uint64_t block_columns,
-          std::uint64_t num_shuffle_stages>
-class TransposeSVEInRegisterRowFirst {
+struct TransposeSVEInRegisterRowFirst
+    : option::TransposeSVEInRegisterRowFirstMixin {
+  template <auto Options = OptionSet{}> class Layer {
+    static_assert(validate_options_v<
+                      Options, TransposeSVEInRegisterRowFirst::option_keys>,
+                  "invalid option passed to TransposeSVEInRegisterRowFirst");
 
-  static_assert(block_rows % 8 == 0 && block_columns % 8 == 0);
+    static constexpr std::uint64_t block_rows{
+        option_value<Options, option_key::TransposeBlockRows>};
+    static constexpr std::uint64_t block_columns{
+        option_value<Options, option_key::BlockCols>};
+    static constexpr std::uint64_t num_shuffle_stages{
+        option_value<Options, option_key::ShuffleStageCount>};
 
-  using base_type = TransposeSVEInRegisterBase<num_shuffle_stages>;
+    static_assert(block_rows % 8 == 0 && block_columns % 8 == 0);
 
-public:
-  static void
-  transpose(std::uint64_t *const dst, const std::uint64_t *const src,
-            const std::uint64_t src_rows, const std::uint64_t src_cols,
-            const std::uint64_t ld_dst, const std::uint64_t ld_src) {
-    if (src_rows % block_rows != 0 || src_cols % block_columns != 0) {
-      throw std::invalid_argument{
-          "Matrix dimensions are not divisible by block dimensions"};
-    }
+    using base_type = TransposeSVEInRegisterBase<num_shuffle_stages>;
 
-    for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
-      for (std::uint64_t j = 0; j < src_cols; j += block_columns) {
-        for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
-          for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
-            base_type::transpose_subblock(dst, src, ld_dst, ld_src, i, j, ii,
-                                          jj);
-          }
-        }
+  public:
+    static void
+    transpose(std::uint64_t *const dst, const std::uint64_t *const src,
+              const std::uint64_t src_rows, const std::uint64_t src_cols,
+              const std::uint64_t ld_dst, const std::uint64_t ld_src) {
+      if (src_rows % block_rows != 0 || src_cols % block_columns != 0) {
+        throw std::invalid_argument{
+            "Matrix dimensions are not divisible by block dimensions"};
       }
-    }
-  }
 
-  static void transpose(std::uint64_t *const dst, const std::uint64_t dim) {
-    if (block_rows != block_columns) {
-      throw std::invalid_argument{
-          "Block dimensions need to be equal at least for now"};
-    }
-    if (dim % block_rows != 0 || dim % block_columns != 0) {
-      throw std::invalid_argument{
-          "Matrix dimensions are not divisible by block dimensions"};
-    }
-
-    if constexpr (cntd != 8) {
-      transpose_in_place_sve<false>(dst, dim);
-      return;
-    }
-
-    for (std::uint64_t i = 0; i < dim; i += block_rows) {
-      for (std::uint64_t j = 0; j <= i; j += block_columns) {
-        if (j < i) {
+      for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
+        for (std::uint64_t j = 0; j < src_cols; j += block_columns) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
-              svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
-              svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;
-
-              base_type::load_subblock(x0, x1, x2, x3, x4, x5, x6, x7, dst, dim,
-                                       i, j, ii, jj);
-              base_type::load_subblock(y0, y1, y2, y3, y4, y5, y6, y7, dst, dim,
-                                       j, i, jj, ii);
-
-              base_type::store_subblock(dst, dim, i, j, ii, jj, x0, x1, x2, x3,
-                                        x4, x5, x6, x7);
-              base_type::store_subblock(dst, dim, j, i, jj, ii, y0, y1, y2, y3,
-                                        y4, y5, y6, y7);
+              base_type::transpose_subblock(dst, src, ld_dst, ld_src, i, j, ii,
+                                            jj);
             }
-          }
-        } else {
-          /* The remaining i = j case. */
-          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
-            for (std::uint64_t jj = 0; jj < ii; jj += 8) {
-              svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
-              svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;
-
-              base_type::load_subblock(x0, x1, x2, x3, x4, x5, x6, x7, dst, dim,
-                                       i, i, ii, jj);
-              base_type::load_subblock(y0, y1, y2, y3, y4, y5, y6, y7, dst, dim,
-                                       i, i, jj, ii);
-
-              base_type::store_subblock(dst, dim, i, i, ii, jj, x0, x1, x2, x3,
-                                        x4, x5, x6, x7);
-              base_type::store_subblock(dst, dim, i, i, jj, ii, y0, y1, y2, y3,
-                                        y4, y5, y6, y7);
-            }
-
-            /* The remaining ii = jj case. */
-            base_type::transpose_subblock(dst, dst, dim, dim, i, i, ii, ii);
           }
         }
       }
     }
-  }
+
+    static void transpose(std::uint64_t *const dst, const std::uint64_t dim) {
+      if (block_rows != block_columns) {
+        throw std::invalid_argument{
+            "Block dimensions need to be equal at least for now"};
+      }
+      if (dim % block_rows != 0 || dim % block_columns != 0) {
+        throw std::invalid_argument{
+            "Matrix dimensions are not divisible by block dimensions"};
+      }
+
+      if constexpr (cntd != 8) {
+        transpose_in_place_sve<Parallelism::serial>(dst, dim);
+        return;
+      }
+
+      for (std::uint64_t i = 0; i < dim; i += block_rows) {
+        for (std::uint64_t j = 0; j <= i; j += block_columns) {
+          if (j < i) {
+            for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
+              for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
+                svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
+                svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;
+
+                base_type::load_subblock(x0, x1, x2, x3, x4, x5, x6, x7, dst,
+                                         dim, i, j, ii, jj);
+                base_type::load_subblock(y0, y1, y2, y3, y4, y5, y6, y7, dst,
+                                         dim, j, i, jj, ii);
+
+                base_type::store_subblock(dst, dim, i, j, ii, jj, x0, x1, x2,
+                                          x3, x4, x5, x6, x7);
+                base_type::store_subblock(dst, dim, j, i, jj, ii, y0, y1, y2,
+                                          y3, y4, y5, y6, y7);
+              }
+            }
+          } else {
+            /* The remaining i = j case. */
+            for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
+              for (std::uint64_t jj = 0; jj < ii; jj += 8) {
+                svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
+                svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;
+
+                base_type::load_subblock(x0, x1, x2, x3, x4, x5, x6, x7, dst,
+                                         dim, i, i, ii, jj);
+                base_type::load_subblock(y0, y1, y2, y3, y4, y5, y6, y7, dst,
+                                         dim, i, i, jj, ii);
+
+                base_type::store_subblock(dst, dim, i, i, ii, jj, x0, x1, x2,
+                                          x3, x4, x5, x6, x7);
+                base_type::store_subblock(dst, dim, i, i, jj, ii, y0, y1, y2,
+                                          y3, y4, y5, y6, y7);
+              }
+
+              /* The remaining ii = jj case. */
+              base_type::transpose_subblock(dst, dst, dim, dim, i, i, ii, ii);
+            }
+          }
+        }
+      }
+    }
+  };
 };
+;
 
-template <std::uint64_t block_rows, std::uint64_t block_columns,
-          std::uint64_t num_shuffle_stages>
-class TransposeParallelSVEInRegisterRowFirst {
+struct TransposeParallelSVEInRegisterRowFirst
+    : option::TransposeSVEInRegisterRowFirstMixin {
+  template <auto Options = OptionSet{}> class Layer {
+    static_assert(
+        validate_options_v<Options,
+                           TransposeParallelSVEInRegisterRowFirst::option_keys>,
+        "invalid option passed to "
+        "TransposeParallelSVEInRegisterRowFirst");
 
-  static_assert(block_rows % 8 == 0 && block_columns % 8 == 0);
+    static constexpr std::uint64_t block_rows{
+        option_value<Options, option_key::TransposeBlockRows>};
+    static constexpr std::uint64_t block_columns{
+        option_value<Options, option_key::BlockCols>};
+    static constexpr std::uint64_t num_shuffle_stages{
+        option_value<Options, option_key::ShuffleStageCount>};
 
-  using base_type = TransposeSVEInRegisterBase<num_shuffle_stages>;
+    static_assert(block_rows % 8 == 0 && block_columns % 8 == 0);
 
-public:
-  static void
-  transpose(std::uint64_t *const dst, const std::uint64_t *const src,
-            const std::uint64_t src_rows, const std::uint64_t src_cols,
-            const std::uint64_t ld_dst, const std::uint64_t ld_src) {
-    if (src_rows % block_rows != 0 || src_cols % block_columns != 0) {
-      throw std::invalid_argument{
-          "Matrix dimensions are not divisible by block dimensions"};
-    }
+    using base_type = TransposeSVEInRegisterBase<num_shuffle_stages>;
 
-#pragma omp for collapse(2)
-    for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
-      for (std::uint64_t j = 0; j < src_cols; j += block_columns) {
-        for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
-          for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
-            base_type::transpose_subblock(dst, src, ld_dst, ld_src, i, j, ii,
-                                          jj);
-          }
-        }
+  public:
+    static void
+    transpose(std::uint64_t *const dst, const std::uint64_t *const src,
+              const std::uint64_t src_rows, const std::uint64_t src_cols,
+              const std::uint64_t ld_dst, const std::uint64_t ld_src) {
+      if (src_rows % block_rows != 0 || src_cols % block_columns != 0) {
+        throw std::invalid_argument{
+            "Matrix dimensions are not divisible by block dimensions"};
       }
-    }
-  }
-
-  static void transpose(std::uint64_t *const dst, const std::uint64_t dim) {
-    if (block_rows != block_columns) {
-      throw std::invalid_argument{
-          "Block dimensions need to be equal at least for now"};
-    }
-    if (dim % block_rows != 0 || dim % block_columns != 0) {
-      throw std::invalid_argument{
-          "Matrix dimensions are not divisible by block dimensions"};
-    }
-
-    if constexpr (cntd != 8) {
-      transpose_in_place_sve<true>(dst, dim);
-      return;
-    }
 
 #pragma omp for collapse(2)
-    for (std::uint64_t i = 0; i < dim; i += block_rows) {
-      for (std::uint64_t j = 0; j <= i; j += block_columns) {
-        if (j < i) {
+      for (std::uint64_t i = 0; i < src_rows; i += block_rows) {
+        for (std::uint64_t j = 0; j < src_cols; j += block_columns) {
           for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
             for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
-              svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
-              svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;
-
-              base_type::load_subblock(x0, x1, x2, x3, x4, x5, x6, x7, dst, dim,
-                                       i, j, ii, jj);
-              base_type::load_subblock(y0, y1, y2, y3, y4, y5, y6, y7, dst, dim,
-                                       j, i, jj, ii);
-
-              base_type::store_subblock(dst, dim, i, j, ii, jj, x0, x1, x2, x3,
-                                        x4, x5, x6, x7);
-              base_type::store_subblock(dst, dim, j, i, jj, ii, y0, y1, y2, y3,
-                                        y4, y5, y6, y7);
+              base_type::transpose_subblock(dst, src, ld_dst, ld_src, i, j, ii,
+                                            jj);
             }
-          }
-        } else {
-          /* The remaining i = j case. */
-          for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
-            for (std::uint64_t jj = 0; jj < ii; jj += 8) {
-              svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
-              svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;
-
-              base_type::load_subblock(x0, x1, x2, x3, x4, x5, x6, x7, dst, dim,
-                                       i, i, ii, jj);
-              base_type::load_subblock(y0, y1, y2, y3, y4, y5, y6, y7, dst, dim,
-                                       i, i, jj, ii);
-
-              base_type::store_subblock(dst, dim, i, i, ii, jj, x0, x1, x2, x3,
-                                        x4, x5, x6, x7);
-              base_type::store_subblock(dst, dim, i, i, jj, ii, y0, y1, y2, y3,
-                                        y4, y5, y6, y7);
-            }
-
-            /* The remaining ii = jj case. */
-            base_type::transpose_subblock(dst, dst, dim, dim, i, i, ii, ii);
           }
         }
       }
     }
-  }
+
+    static void transpose(std::uint64_t *const dst, const std::uint64_t dim) {
+      if (block_rows != block_columns) {
+        throw std::invalid_argument{
+            "Block dimensions need to be equal at least for now"};
+      }
+      if (dim % block_rows != 0 || dim % block_columns != 0) {
+        throw std::invalid_argument{
+            "Matrix dimensions are not divisible by block dimensions"};
+      }
+
+      if constexpr (cntd != 8) {
+        transpose_in_place_sve<Parallelism::parallel>(dst, dim);
+        return;
+      }
+
+#pragma omp for collapse(2)
+      for (std::uint64_t i = 0; i < dim; i += block_rows) {
+        for (std::uint64_t j = 0; j <= i; j += block_columns) {
+          if (j < i) {
+            for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
+              for (std::uint64_t jj = 0; jj < block_columns; jj += 8) {
+                svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
+                svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;
+
+                base_type::load_subblock(x0, x1, x2, x3, x4, x5, x6, x7, dst,
+                                         dim, i, j, ii, jj);
+                base_type::load_subblock(y0, y1, y2, y3, y4, y5, y6, y7, dst,
+                                         dim, j, i, jj, ii);
+
+                base_type::store_subblock(dst, dim, i, j, ii, jj, x0, x1, x2,
+                                          x3, x4, x5, x6, x7);
+                base_type::store_subblock(dst, dim, j, i, jj, ii, y0, y1, y2,
+                                          y3, y4, y5, y6, y7);
+              }
+            }
+          } else {
+            /* The remaining i = j case. */
+            for (std::uint64_t ii = 0; ii < block_rows; ii += cntd) {
+              for (std::uint64_t jj = 0; jj < ii; jj += 8) {
+                svuint64_t x0, x1, x2, x3, x4, x5, x6, x7;
+                svuint64_t y0, y1, y2, y3, y4, y5, y6, y7;
+
+                base_type::load_subblock(x0, x1, x2, x3, x4, x5, x6, x7, dst,
+                                         dim, i, i, ii, jj);
+                base_type::load_subblock(y0, y1, y2, y3, y4, y5, y6, y7, dst,
+                                         dim, i, i, jj, ii);
+
+                base_type::store_subblock(dst, dim, i, i, ii, jj, x0, x1, x2,
+                                          x3, x4, x5, x6, x7);
+                base_type::store_subblock(dst, dim, i, i, jj, ii, y0, y1, y2,
+                                          y3, y4, y5, y6, y7);
+              }
+
+              /* The remaining ii = jj case. */
+              base_type::transpose_subblock(dst, dst, dim, dim, i, i, ii, ii);
+            }
+          }
+        }
+      }
+    }
+  };
 };
+;
 
 } // namespace sventt
 

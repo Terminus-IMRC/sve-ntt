@@ -6,6 +6,7 @@
 
 #include "sventt/lazy.hpp"
 #include "sventt/modulus.hpp"
+#include "sventt/options.hpp"
 #include "sventt/twiddle.hpp"
 #include "sventt/utility.hpp"
 #include "sventt/vector.hpp"

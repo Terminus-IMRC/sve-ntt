@@ -9,6 +9,7 @@
 
 #include "sventt/common/asimd.hpp"
 #include "sventt/modmul/asimd/modular.hpp"
+#include "sventt/options.hpp"
 
 namespace sventt {
 
@@ -43,23 +44,23 @@ public:
 
   static uint64x2_t from_montgomery(const uint64x2_t b) noexcept { return b; }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode mode = PrecomputeMode::exact>
   static std::uint64_t precompute(const std::uint64_t b) noexcept {
     const std::uint64_t bp{static_cast<std::uint64_t>(
         static_cast<unsigned __int128>(b) * get_ninv128() >> 64)};
-    if constexpr (do_correction) {
+    if constexpr (mode == PrecomputeMode::exact) {
       return bp + ((bp * N + N - 1) >> 63);
     } else {
       return bp;
     }
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode mode = PrecomputeMode::exact>
   static uint64x2_t precompute(const uint64x2_t b) noexcept {
     uint64x2_t bp{vaddq_u64(
         asimd::mulhi_epu64(b, asimd::set1(N_inv.modulus_inverse_lo)),
         asimd::modular::mullo_epu64_const<N_inv.modulus_inverse_hi>(b))};
-    if constexpr (do_correction) {
+    if constexpr (mode == PrecomputeMode::exact) {
       const uint64x2_t t{vaddq_u64(asimd::modular::mullo_epu64_const<N>(bp),
                                    asimd::set1(N - 1))};
       bp = vaddq_u64(bp, vshrq_n_u64(t, 63));
@@ -74,8 +75,9 @@ public:
   }
 
   /*
-   * Recover b from the corrected precomputation computed by precompute<true>.
-   * Since N is odd, bp * N is nonzero modulo 2^64 exactly when bp is nonzero.
+   * Recover b from the corrected precomputation computed by
+   * precompute<PrecomputeMode::exact>. Since N is odd, bp * N is nonzero modulo
+   * 2^64 exactly when bp is nonzero.
    */
   static uint64x2_t reconstruct(const uint64x2_t bp) noexcept {
     const uint64x2_t zero{asimd::set1(0)};
@@ -93,9 +95,9 @@ public:
     return asimd::modular::subtract<N>(a, b);
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode mode = PrecomputeMode::exact>
   static uint64x2_t multiply(const uint64x2_t a, const uint64x2_t b) noexcept {
-    return multiply(a, b, precompute<do_correction>(b));
+    return multiply(a, b, precompute<mode>(b));
   }
 
   static uint64x2_t multiply(const uint64x2_t a, const uint64x2_t b,

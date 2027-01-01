@@ -28,8 +28,13 @@ void verify_out_of_place(const std::uint64_t rows, const std::uint64_t cols,
   const auto src{make_matrix(rows, cols, cols + pad_src)};
   std::vector<std::uint64_t> dst((rows + pad_dst) * cols);
 
-  sventt::TransposeAVX2InRegister<4, 4>::transpose(
-      dst.data(), src.data(), rows, cols, rows + pad_dst, cols + pad_src);
+  sventt::TransposeAVX2InRegister::Layer<
+      sventt::TransposeAVX2InRegister::BlockRows<4> +
+      sventt::TransposeAVX2InRegister::BlockCols<4>>::transpose(dst.data(),
+                                                                src.data(),
+                                                                rows, cols,
+                                                                rows + pad_dst,
+                                                                cols + pad_src);
 
   for (std::uint64_t i{}; i < rows; ++i) {
     for (std::uint64_t j{}; j < cols; ++j) {
@@ -49,8 +54,11 @@ TEST(TransposeParallelAVX2InRegister, OutOfPlace) {
   const auto src{make_matrix(rows, cols, cols + pad_src)};
   std::vector<std::uint64_t> dst((rows + pad_dst) * cols);
 
-  sventt::TransposeParallelAVX2InRegister<4, 8>::transpose(
-      dst.data(), src.data(), rows, cols, rows + pad_dst, cols + pad_src);
+  sventt::TransposeParallelAVX2InRegister::Layer<
+      sventt::TransposeParallelAVX2InRegister::BlockRows<4> +
+      sventt::TransposeParallelAVX2InRegister::BlockCols<8>>::
+      transpose(dst.data(), src.data(), rows, cols, rows + pad_dst,
+                cols + pad_src);
 
   for (std::uint64_t i{}; i < rows; ++i) {
     for (std::uint64_t j{}; j < cols; ++j) {
@@ -64,7 +72,10 @@ TEST(TransposeParallelAVX2InRegister, InPlace) {
   auto matrix{make_matrix(dim, dim, dim)};
   const auto original{matrix};
 
-  sventt::TransposeParallelAVX2InRegister<4, 4>::transpose(matrix.data(), dim);
+  sventt::TransposeParallelAVX2InRegister::Layer<
+      sventt::TransposeParallelAVX2InRegister::BlockRows<4> +
+      sventt::TransposeParallelAVX2InRegister::BlockCols<4>>::
+      transpose(matrix.data(), dim);
 
   for (std::uint64_t i{}; i < dim; ++i) {
     for (std::uint64_t j{}; j < dim; ++j) {

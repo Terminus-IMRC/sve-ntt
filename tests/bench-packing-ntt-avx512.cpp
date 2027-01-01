@@ -21,20 +21,31 @@ namespace {
 
 constexpr std::uint64_t modulus_48{UINT64_C(0x0000'ffff'bc50'0001)};
 constexpr std::uint64_t modulus_52{UINT64_C(0x000f'ffff'f790'0001)};
-using modulus_48_type = sventt::Modulus<modulus_48, 3>;
-using modulus_52_type = sventt::Modulus<modulus_52, 3>;
+using modulus_48_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_48> +
+                           sventt::Modulus::Generator<3>>;
+using modulus_52_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_52> +
+                           sventt::Modulus::Generator<3>>;
 
 template <std::uint64_t m>
 inline constexpr std::size_t log4m{std::countr_zero(m) / 2};
 
 template <class modulus_type, class modmul_type, std::uint64_t m,
           std::size_t layer_index>
-using iterative_radix4_layer = sventt::RadixFourAVX512Layer<
-    modmul_type, m, (m >> (2 * layer_index)),
-    (layer_index + 1 == log4m<m>
-         ? modulus_type::multiply(m, modmul_type::from_montgomery(UINT64_C(1)))
-         : UINT64_C(1)),
-    (layer_index + 2 >= log4m<m>)>;
+using iterative_radix4_layer = sventt::RadixFourAVX512::Layer<
+    sventt::RadixFourAVX512::ModularMultiplier<modmul_type> +
+    sventt::RadixFourAVX512::TransformLength<m> +
+    sventt::RadixFourAVX512::StageLength<(m >> (2 * layer_index))> +
+    sventt::RadixFourAVX512::InverseFactor<(
+        layer_index + 1 == log4m<m>
+            ? modulus_type::multiply(m,
+                                     modmul_type::from_montgomery(UINT64_C(1)))
+            : UINT64_C(1))> +
+    sventt::RadixFourAVX512::TwiddleMode<(
+        layer_index + 2 >= log4m<m>
+            ? sventt::TwiddleTableMode::full
+            : sventt::TwiddleTableMode::multiplier_only)>>;
 
 template <class modulus_type, class modmul_type, std::uint64_t m,
           class sequence>
@@ -44,9 +55,11 @@ template <class modulus_type, class modmul_type, std::uint64_t m,
           std::size_t... indices>
 struct iterative_kernel_impl<modulus_type, modmul_type, m,
                              std::index_sequence<indices...>> {
-  using type = sventt::IterativeNTT<
-      modulus_type, m,
-      iterative_radix4_layer<modulus_type, modmul_type, m, indices>...>;
+  using type = sventt::IterativeNTT::Layer<
+      sventt::IterativeNTT::ModulusType<modulus_type> +
+      sventt::IterativeNTT::TransformLength<m> +
+      sventt::IterativeNTT::Layers<
+          iterative_radix4_layer<modulus_type, modmul_type, m, indices>...>>;
 };
 
 template <class modulus_type, class modmul_type, std::uint64_t m>
@@ -118,7 +131,7 @@ void run_size(const char *const label, const std::uint64_t repetitions) {
   using modmul = modmul_type;
   constexpr std::uint64_t N{modulus_type::get_modulus()};
 
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
 
   std::default_random_engine rng{m};
   std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};

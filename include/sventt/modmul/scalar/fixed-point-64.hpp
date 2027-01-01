@@ -6,6 +6,8 @@
 
 #include <cstdint>
 
+#include "sventt/options.hpp"
+
 namespace sventt {
 
 template <class modulus_type_> class FixedPoint64Scalar {
@@ -21,7 +23,7 @@ public:
     return b;
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode mode = PrecomputeMode::exact>
   static std::uint64_t precompute(const std::uint64_t b) {
     constexpr std::uint64_t N{modulus_type::get_modulus()};
     constexpr typename modulus_type::shoup_inverse_type N_inv{
@@ -32,14 +34,15 @@ public:
               (static_cast<unsigned __int128>(N_inv.modulus_inverse_hi)
                << 64)) >>
          64;
-    if constexpr (do_correction) {
+    if constexpr (mode == PrecomputeMode::exact) {
       /* Increment bp if (bp N mod 2^e) + N <= 0. */
       bp += (bp * N + N - 1) >> 63;
     }
     return bp;
   }
 
-  /* Recover b from the precomputation computed by precompute<true>(b). */
+  /* Recover b from the precomputation computed by
+   * precompute<PrecomputeMode::exact>(b). */
   static std::uint64_t reconstruct(const std::uint64_t bp) {
     constexpr std::uint64_t N{modulus_type::get_modulus()};
     const unsigned __int128 product{static_cast<unsigned __int128>(bp) * N};
@@ -48,9 +51,9 @@ public:
   }
 
   /* Note: The optional correction is only performed for precomputed value. */
-  template <bool do_correction = true>
+  template <PrecomputeMode mode = PrecomputeMode::exact>
   static std::uint64_t multiply(const std::uint64_t a, const std::uint64_t b) {
-    return multiply(a, b, precompute<do_correction>(b));
+    return multiply(a, b, precompute<mode>(b));
   }
 
   static std::uint64_t multiply(const std::uint64_t a, const std::uint64_t b,

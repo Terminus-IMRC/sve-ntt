@@ -29,8 +29,11 @@ void verify_out_of_place(const std::uint64_t rows, const std::uint64_t cols,
   const auto src{make_matrix(rows, cols, cols + pad_src)};
   std::vector<std::uint64_t> dst((rows + pad_dst) * cols);
 
-  sventt::TransposeASIMDInRegister<block_rows, block_cols>::transpose(
-      dst.data(), src.data(), rows, cols, rows + pad_dst, cols + pad_src);
+  sventt::TransposeASIMDInRegister::Layer<
+      sventt::TransposeASIMDInRegister::BlockRows<block_rows> +
+      sventt::TransposeASIMDInRegister::BlockCols<block_cols>>::
+      transpose(dst.data(), src.data(), rows, cols, rows + pad_dst,
+                cols + pad_src);
 
   for (std::uint64_t i{}; i < rows; ++i) {
     for (std::uint64_t j{}; j < cols; ++j) {
@@ -50,8 +53,11 @@ TEST(TransposeParallelASIMDInRegister, OutOfPlace) {
   const auto src{make_matrix(rows, cols, cols + pad_src)};
   std::vector<std::uint64_t> dst((rows + pad_dst) * cols);
 
-  sventt::TransposeParallelASIMDInRegister<8, 16>::transpose(
-      dst.data(), src.data(), rows, cols, rows + pad_dst, cols + pad_src);
+  sventt::TransposeParallelASIMDInRegister::Layer<
+      sventt::TransposeParallelASIMDInRegister::BlockRows<8> +
+      sventt::TransposeParallelASIMDInRegister::BlockCols<16>>::
+      transpose(dst.data(), src.data(), rows, cols, rows + pad_dst,
+                cols + pad_src);
 
   for (std::uint64_t i{}; i < rows; ++i) {
     for (std::uint64_t j{}; j < cols; ++j) {
@@ -65,7 +71,10 @@ TEST(TransposeParallelASIMDInRegister, InPlace) {
   auto matrix{make_matrix(dim, dim, dim)};
   const auto original{matrix};
 
-  sventt::TransposeParallelASIMDInRegister<8, 8>::transpose(matrix.data(), dim);
+  sventt::TransposeParallelASIMDInRegister::Layer<
+      sventt::TransposeParallelASIMDInRegister::BlockRows<8> +
+      sventt::TransposeParallelASIMDInRegister::BlockCols<8>>::
+      transpose(matrix.data(), dim);
 
   for (std::uint64_t i{}; i < dim; ++i) {
     for (std::uint64_t j{}; j < dim; ++j) {

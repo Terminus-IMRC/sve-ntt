@@ -7,6 +7,8 @@
 - If the agent harness provides worktree management tools, use them to create
   and remove worktrees instead of running `git worktree` directly. Fall back to
   `git worktree` only when the harness does not provide such tools.
+- Fetch and check the latest `origin/main` before starting work or opening or
+  updating a pull request so the branch is not based on a stale `main`.
 
 ## Project goal
 
@@ -32,8 +34,6 @@ backends.
 - Do not introduce a generic backend tag/traits abstraction for layers.
   Each ISA gets separate classes (for example `RadixTwoSVE...`,
   `RadixTwoAVX512...`, `RadixTwoASIMD...`).
-- Do not add C++ concepts for layer interfaces. Rely on template instantiation
-  errors at call sites and on tests.
 - Preserve existing SVE class names and behavior. SVE and ASIMD can coexist in
   one AArch64 translation unit;
 do not use exclusive `#elif` selection for

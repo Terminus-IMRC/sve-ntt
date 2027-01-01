@@ -26,9 +26,12 @@ static void benchmark_transpose_out_of_place_parallel(benchmark::State &state) {
   const bool allocate_huge_pages = (columns * rows >= (std::uint64_t{1} << 18));
   const std::uint64_t page_size =
       allocate_huge_pages ? (std::uint64_t{1} << 21) : (std::uint64_t{1} << 16);
+  const sventt::MemoryOption memory_option{
+      allocate_huge_pages ? sventt::MemoryOption::huge_pages
+                          : sventt::MemoryOption::normal};
   sventt::PageMemory<std::uint64_t> src((columns + pad_src) * rows - pad_src,
-                                        allocate_huge_pages),
-      dst((rows + pad_dst) * columns - pad_dst, allocate_huge_pages);
+                                        memory_option),
+      dst((rows + pad_dst) * columns - pad_dst, memory_option);
 
   const std::uint64_t start{std::uniform_int_distribution<std::uint64_t>{
       0, std::numeric_limits<std::uint64_t>::max() - columns * rows + 1}(gen)};
@@ -56,8 +59,11 @@ static void benchmark_transpose_out_of_place_parallel(benchmark::State &state) {
 
   memset_parallel(&src[0], 0xaa, src.size());
 #pragma omp parallel
-  sventt::TransposeParallelSVEInRegister<32, 32>::transpose(
-      src.data(), dst.data(), columns, rows, columns + pad_src, rows + pad_dst);
+  sventt::TransposeParallelSVEInRegister::Layer<
+      sventt::TransposeParallelSVEInRegister::BlockRows<32> +
+      sventt::TransposeParallelSVEInRegister::BlockCols<32>>::
+      transpose(src.data(), dst.data(), columns, rows, columns + pad_src,
+                rows + pad_dst);
   if (!is_iota_2d_parallel(src.cbegin(), rows, columns, columns + pad_src,
                            start)) {
     throw std::runtime_error{"Result mismatched between implementations"};
@@ -78,7 +84,10 @@ static void benchmark_transpose_in_place_parallel(benchmark::State &state) {
   std::default_random_engine gen;
 
   const bool allocate_huge_pages = (dim * dim >= (std::uint64_t{1} << 18));
-  sventt::PageMemory<std::uint64_t> dst(dim * dim, allocate_huge_pages);
+  const sventt::MemoryOption memory_option{
+      allocate_huge_pages ? sventt::MemoryOption::huge_pages
+                          : sventt::MemoryOption::normal};
+  sventt::PageMemory<std::uint64_t> dst(dim * dim, memory_option);
 
   const std::uint64_t start{std::uniform_int_distribution<std::uint64_t>{
       0, std::numeric_limits<std::uint64_t>::max() - dim * dim + 1}(gen)};
@@ -93,7 +102,10 @@ static void benchmark_transpose_in_place_parallel(benchmark::State &state) {
 
   if (state.iterations() % 2 == 1) {
 #pragma omp parallel
-    sventt::TransposeParallelSVEInRegister<32, 32>::transpose(dst.data(), dim);
+    sventt::TransposeParallelSVEInRegister::Layer<
+        sventt::TransposeParallelSVEInRegister::BlockRows<32> +
+        sventt::TransposeParallelSVEInRegister::BlockCols<32>>::
+        transpose(dst.data(), dim);
   }
   if (!is_iota_2d_parallel(dst.cbegin(), dim, dim, dim, start)) {
     throw std::runtime_error{"Result mismatched between implementations"};
@@ -153,8 +165,11 @@ static void register_out_of_place(void) {
                                     << ">, out-of-place")
                   .str(),
               benchmark_transpose_out_of_place_parallel<
-                  sventt::TransposeParallelSVEInRegister<block_rows,
-                                                         block_columns>>)
+                  sventt::TransposeParallelSVEInRegister::Layer<
+                      sventt::TransposeParallelSVEInRegister::BlockRows<
+                          block_rows> +
+                      sventt::TransposeParallelSVEInRegister::BlockCols<
+                          block_columns>>>)
               ->Apply(apply_sizes);
         }};
   }
@@ -188,8 +203,13 @@ static void register_out_of_place(void) {
                      << ">, out-of-place")
                         .str(),
                     benchmark_transpose_out_of_place_parallel<
-                        sventt::TransposeParallelSVEInRegisterRowFirst<
-                            block_rows, block_columns, num_shuffle_stages>>)};
+                        sventt::TransposeParallelSVEInRegisterRowFirst::Layer<
+                            sventt::TransposeParallelSVEInRegisterRowFirst::
+                                BlockRows<block_rows> +
+                            sventt::TransposeParallelSVEInRegisterRowFirst::
+                                BlockCols<block_columns> +
+                            sventt::TransposeParallelSVEInRegisterRowFirst::
+                                ShuffleStageCount<num_shuffle_stages>>>)};
             apply_sizes_2(bench, block_rows, block_columns);
           }
         }};
@@ -219,20 +239,27 @@ static void register_out_of_place(void) {
                                      std::uint64_t block_padding,
                                      std::uint64_t num_shuffle_stages> {
       if constexpr (block_rows * block_columns <= (std::uint64_t{1} << 17)) {
-        benchmark::internal::Benchmark *const bench{
-            benchmark::RegisterBenchmark(
-                (std::ostringstream{}
-                 << "TransposeParallelSVEInRegisterExplicitBlockingRowFirst<"
-                 << block_rows << ", " << block_columns << ", "
-                 << block_columns + block_padding << ", " << num_shuffle_stages
-                 << ">, out-of-place")
-                    .str(),
-                benchmark_transpose_out_of_place_parallel<
+        benchmark::internal::Benchmark *const bench{benchmark::RegisterBenchmark(
+            (std::ostringstream{}
+             << "TransposeParallelSVEInRegisterExplicitBlockingRowFirst<"
+             << block_rows << ", " << block_columns << ", "
+             << block_columns + block_padding << ", " << num_shuffle_stages
+             << ">, out-of-place")
+                .str(),
+            benchmark_transpose_out_of_place_parallel<
+                sventt::TransposeParallelSVEInRegisterExplicitBlockingRowFirst::Layer<
                     sventt::
-                        TransposeParallelSVEInRegisterExplicitBlockingRowFirst<
-                            block_rows, block_columns,
-                            block_columns + block_padding,
-                            num_shuffle_stages>>)};
+                        TransposeParallelSVEInRegisterExplicitBlockingRowFirst::
+                            BlockRows<block_rows> +
+                    sventt::
+                        TransposeParallelSVEInRegisterExplicitBlockingRowFirst::
+                            BlockCols<block_columns> +
+                    sventt::
+                        TransposeParallelSVEInRegisterExplicitBlockingRowFirst::
+                            LoadBlock<block_columns + block_padding> +
+                    sventt::
+                        TransposeParallelSVEInRegisterExplicitBlockingRowFirst::
+                            ShuffleStageCount<num_shuffle_stages>>>)};
         apply_sizes_2(bench, block_rows, block_columns);
       }
     }};
@@ -262,20 +289,32 @@ static void register_out_of_place(void) {
                                      std::uint64_t block_padding,
                                      std::uint64_t num_shuffle_stages> {
       if constexpr (block_rows * block_columns <= (std::uint64_t{1} << 17)) {
-        benchmark::internal::Benchmark *const bench{
-            benchmark::RegisterBenchmark(
-                (std::ostringstream{}
-                 << "TransposeParallelSVEInRegisterFullBlockingRowFirst<"
-                 << block_rows << ", " << block_columns << ", "
-                 << block_columns + block_padding << ", "
-                 << block_rows + block_padding << ", " << num_shuffle_stages
-                 << ">, out-of-place")
-                    .str(),
-                benchmark_transpose_out_of_place_parallel<
-                    sventt::TransposeParallelSVEInRegisterFullBlockingRowFirst<
-                        block_rows, block_columns,
-                        block_columns + block_padding,
-                        block_rows + block_padding, num_shuffle_stages>>)};
+        benchmark::internal::Benchmark *const bench{benchmark::RegisterBenchmark(
+            (std::ostringstream{}
+             << "TransposeParallelSVEInRegisterFullBlockingRowFirst<"
+             << block_rows << ", " << block_columns << ", "
+             << block_columns + block_padding << ", "
+             << block_rows + block_padding << ", " << num_shuffle_stages
+             << ">, out-of-place")
+                .str(),
+            benchmark_transpose_out_of_place_parallel<
+                sventt::TransposeParallelSVEInRegisterFullBlockingRowFirst::
+                    Layer<
+                        sventt::
+                            TransposeParallelSVEInRegisterFullBlockingRowFirst::
+                                BlockRows<block_rows> +
+                        sventt::
+                            TransposeParallelSVEInRegisterFullBlockingRowFirst::
+                                BlockCols<block_columns> +
+                        sventt::
+                            TransposeParallelSVEInRegisterFullBlockingRowFirst::
+                                LoadBlockRow<block_columns + block_padding> +
+                        sventt::
+                            TransposeParallelSVEInRegisterFullBlockingRowFirst::
+                                LoadBlockColumn<block_rows + block_padding> +
+                        sventt::
+                            TransposeParallelSVEInRegisterFullBlockingRowFirst::
+                                ShuffleStageCount<num_shuffle_stages>>>)};
         apply_sizes_2(bench, block_rows, block_columns);
       }
     }};
@@ -294,8 +333,11 @@ static void register_out_of_place(void) {
                                     << ">, out-of-place")
                   .str(),
               benchmark_transpose_out_of_place_parallel<
-                  sventt::TransposeParallelSVEGatherRowFirst<block_rows,
-                                                             block_columns>>)
+                  sventt::TransposeParallelSVEGatherRowFirst::Layer<
+                      sventt::TransposeParallelSVEGatherRowFirst::BlockRows<
+                          block_rows> +
+                      sventt::TransposeParallelSVEGatherRowFirst::BlockCols<
+                          block_columns>>>)
               ->Apply(apply_sizes);
         }};
   }
@@ -313,8 +355,11 @@ static void register_out_of_place(void) {
                << ", " << block_columns << ">, out-of-place")
                   .str(),
               benchmark_transpose_out_of_place_parallel<
-                  sventt::TransposeParallelSVEGatherVectorIndexRowFirst<
-                      block_rows, block_columns>>)
+                  sventt::TransposeParallelSVEGatherVectorIndexRowFirst::Layer<
+                      sventt::TransposeParallelSVEGatherVectorIndexRowFirst::
+                          BlockRows<block_rows> +
+                      sventt::TransposeParallelSVEGatherVectorIndexRowFirst::
+                          BlockCols<block_columns>>>)
               ->Apply(apply_sizes);
         }};
   }
@@ -333,9 +378,14 @@ static void register_out_of_place(void) {
            << block_rows << ", " << block_columns << ">, out-of-place")
               .str(),
           benchmark_transpose_out_of_place_parallel<
-              sventt::
-                  TransposeParallelSVEGatherCombinedColumnVectorIndexRowFirst<
-                      block_rows, block_columns>>)
+              sventt::TransposeParallelSVEGatherCombinedColumnVectorIndexRowFirst::
+                  Layer<
+                      sventt::
+                          TransposeParallelSVEGatherCombinedColumnVectorIndexRowFirst::
+                              BlockRows<block_rows> +
+                      sventt::
+                          TransposeParallelSVEGatherCombinedColumnVectorIndexRowFirst::
+                              BlockCols<block_columns>>>)
           ->Apply(apply_sizes);
     }};
   }
@@ -353,8 +403,11 @@ static void register_out_of_place(void) {
                                     << ">, out-of-place")
                   .str(),
               benchmark_transpose_out_of_place_parallel<
-                  sventt::TransposeParallelSVEGatherColumnFirst<block_rows,
-                                                                block_columns>>)
+                  sventt::TransposeParallelSVEGatherColumnFirst::Layer<
+                      sventt::TransposeParallelSVEGatherColumnFirst::BlockRows<
+                          block_rows> +
+                      sventt::TransposeParallelSVEGatherColumnFirst::BlockCols<
+                          block_columns>>>)
               ->Apply(apply_sizes);
         }};
   }
@@ -364,18 +417,23 @@ static void register_out_of_place(void) {
         std::integer_sequence<std::uint64_t, 8, 16, 32, 64, 128>;
     using block_columns_list =
         std::integer_sequence<std::uint64_t, 1, 2, 4, 8, 16, 32>;
-    for_each_element<block_rows_list, block_columns_list>{
-        [apply_sizes]<std::uint64_t block_rows, std::uint64_t block_columns> {
-          benchmark::RegisterBenchmark(
-              (std::ostringstream{}
-               << "TransposeParallelSVEGatherVectorIndexColumnFirst<"
-               << block_rows << ", " << block_columns << ">, out-of-place")
-                  .str(),
-              benchmark_transpose_out_of_place_parallel<
-                  sventt::TransposeParallelSVEGatherVectorIndexColumnFirst<
-                      block_rows, block_columns>>)
-              ->Apply(apply_sizes);
-        }};
+    for_each_element<
+        block_rows_list,
+        block_columns_list>{[apply_sizes]<std::uint64_t block_rows,
+                                          std::uint64_t block_columns> {
+      benchmark::RegisterBenchmark(
+          (std::ostringstream{}
+           << "TransposeParallelSVEGatherVectorIndexColumnFirst<" << block_rows
+           << ", " << block_columns << ">, out-of-place")
+              .str(),
+          benchmark_transpose_out_of_place_parallel<
+              sventt::TransposeParallelSVEGatherVectorIndexColumnFirst::Layer<
+                  sventt::TransposeParallelSVEGatherVectorIndexColumnFirst::
+                      BlockRows<block_rows> +
+                  sventt::TransposeParallelSVEGatherVectorIndexColumnFirst::
+                      BlockCols<block_columns>>>)
+          ->Apply(apply_sizes);
+    }};
   }
 }
 
@@ -393,7 +451,10 @@ static void register_in_place(void) {
                                 << ">, in-place")
               .str(),
           benchmark_transpose_in_place_parallel<
-              sventt::TransposeParallelSVEInRegister<block_dim, block_dim>>)
+              sventt::TransposeParallelSVEInRegister::Layer<
+                  sventt::TransposeParallelSVEInRegister::BlockRows<block_dim> +
+                  sventt::TransposeParallelSVEInRegister::BlockCols<
+                      block_dim>>>)
           ->Apply(apply_sizes);
     }};
   }
@@ -415,8 +476,13 @@ static void register_in_place(void) {
                                     << num_shuffle_stages << ">, in-place")
                   .str(),
               benchmark_transpose_in_place_parallel<
-                  sventt::TransposeParallelSVEInRegisterRowFirst<
-                      block_dim, block_dim, num_shuffle_stages>>)
+                  sventt::TransposeParallelSVEInRegisterRowFirst::Layer<
+                      sventt::TransposeParallelSVEInRegisterRowFirst::BlockRows<
+                          block_dim> +
+                      sventt::TransposeParallelSVEInRegisterRowFirst::BlockCols<
+                          block_dim> +
+                      sventt::TransposeParallelSVEInRegisterRowFirst::
+                          ShuffleStageCount<num_shuffle_stages>>>)
               ->RangeMultiplier(2)
               ->Range(std::max(std::size_t{1} << 8, block_dim),
                       std::size_t{1} << 15);
@@ -432,26 +498,37 @@ static void register_in_place(void) {
     using block_padding_list = std::integer_sequence<std::uint64_t, 0, 32>;
     using num_shuffle_stages_list =
         std::integer_sequence<std::uint64_t, 0, 1, 2, 3>;
-    for_each_element<block_dim_list, block_padding_list,
-                     num_shuffle_stages_list>{
-        [apply_sizes]<std::uint64_t block_dim, std::uint64_t block_padding,
-                      std::uint64_t num_shuffle_stages> {
-          benchmark::RegisterBenchmark(
-              (std::ostringstream{}
-               << "TransposeParallelSVEInRegisterExplicitBlockingRowFirst<"
-               << block_dim << ", " << block_dim << ", "
-               << block_dim + block_padding << ", " << num_shuffle_stages
-               << ">, in-place")
-                  .str(),
-              benchmark_transpose_in_place_parallel<
+    for_each_element<
+        block_dim_list, block_padding_list,
+        num_shuffle_stages_list>{[apply_sizes]<
+                                     std::uint64_t block_dim,
+                                     std::uint64_t block_padding,
+                                     std::uint64_t num_shuffle_stages> {
+      benchmark::RegisterBenchmark(
+          (std::ostringstream{}
+           << "TransposeParallelSVEInRegisterExplicitBlockingRowFirst<"
+           << block_dim << ", " << block_dim << ", "
+           << block_dim + block_padding << ", " << num_shuffle_stages
+           << ">, in-place")
+              .str(),
+          benchmark_transpose_in_place_parallel<
+              sventt::TransposeParallelSVEInRegisterExplicitBlockingRowFirst::Layer<
                   sventt::
-                      TransposeParallelSVEInRegisterExplicitBlockingRowFirst<
-                          block_dim, block_dim, block_dim + block_padding,
-                          num_shuffle_stages>>)
-              ->RangeMultiplier(2)
-              ->Range(std::max(std::size_t{1} << 8, block_dim),
-                      std::size_t{1} << 15);
-        }};
+                      TransposeParallelSVEInRegisterExplicitBlockingRowFirst::
+                          BlockRows<block_dim> +
+                  sventt::
+                      TransposeParallelSVEInRegisterExplicitBlockingRowFirst::
+                          BlockCols<block_dim> +
+                  sventt::
+                      TransposeParallelSVEInRegisterExplicitBlockingRowFirst::
+                          LoadBlock<block_dim + block_padding> +
+                  sventt::
+                      TransposeParallelSVEInRegisterExplicitBlockingRowFirst::
+                          ShuffleStageCount<num_shuffle_stages>>>)
+          ->RangeMultiplier(2)
+          ->Range(std::max(std::size_t{1} << 8, block_dim),
+                  std::size_t{1} << 15);
+    }};
   }
 
   {
@@ -463,25 +540,35 @@ static void register_in_place(void) {
     using block_padding_list = std::integer_sequence<std::uint64_t, 0, 32>;
     using num_shuffle_stages_list =
         std::integer_sequence<std::uint64_t, 0, 1, 2, 3>;
-    for_each_element<block_dim_list, block_padding_list,
-                     num_shuffle_stages_list>{
-        [apply_sizes]<std::uint64_t block_dim, std::uint64_t block_padding,
-                      std::uint64_t num_shuffle_stages> {
-          benchmark::RegisterBenchmark(
-              (std::ostringstream{}
-               << "TransposeParallelSVEInRegisterFullBlockingRowFirst<"
-               << block_dim << ", " << block_dim << ", "
-               << block_dim + block_padding << ", " << block_dim + block_padding
-               << ", " << num_shuffle_stages << ">, in-place")
-                  .str(),
-              benchmark_transpose_in_place_parallel<
-                  sventt::TransposeParallelSVEInRegisterFullBlockingRowFirst<
-                      block_dim, block_dim, block_dim + block_padding,
-                      block_dim + block_padding, num_shuffle_stages>>)
-              ->RangeMultiplier(2)
-              ->Range(std::max(std::size_t{1} << 8, block_dim),
-                      std::size_t{1} << 15);
-        }};
+    for_each_element<
+        block_dim_list, block_padding_list,
+        num_shuffle_stages_list>{[apply_sizes]<
+                                     std::uint64_t block_dim,
+                                     std::uint64_t block_padding,
+                                     std::uint64_t num_shuffle_stages> {
+      benchmark::RegisterBenchmark(
+          (std::ostringstream{}
+           << "TransposeParallelSVEInRegisterFullBlockingRowFirst<" << block_dim
+           << ", " << block_dim << ", " << block_dim + block_padding << ", "
+           << block_dim + block_padding << ", " << num_shuffle_stages
+           << ">, in-place")
+              .str(),
+          benchmark_transpose_in_place_parallel<
+              sventt::TransposeParallelSVEInRegisterFullBlockingRowFirst::Layer<
+                  sventt::TransposeParallelSVEInRegisterFullBlockingRowFirst::
+                      BlockRows<block_dim> +
+                  sventt::TransposeParallelSVEInRegisterFullBlockingRowFirst::
+                      BlockCols<block_dim> +
+                  sventt::TransposeParallelSVEInRegisterFullBlockingRowFirst::
+                      LoadBlockRow<block_dim + block_padding> +
+                  sventt::TransposeParallelSVEInRegisterFullBlockingRowFirst::
+                      LoadBlockColumn<block_dim + block_padding> +
+                  sventt::TransposeParallelSVEInRegisterFullBlockingRowFirst::
+                      ShuffleStageCount<num_shuffle_stages>>>)
+          ->RangeMultiplier(2)
+          ->Range(std::max(std::size_t{1} << 8, block_dim),
+                  std::size_t{1} << 15);
+    }};
   }
 
   {
@@ -493,8 +580,11 @@ static void register_in_place(void) {
            << ", " << block_dim << ">, in-place")
               .str(),
           benchmark_transpose_in_place_parallel<
-              sventt::TransposeParallelSVEGatherVectorIndexRowFirst<block_dim,
-                                                                    block_dim>>)
+              sventt::TransposeParallelSVEGatherVectorIndexRowFirst::Layer<
+                  sventt::TransposeParallelSVEGatherVectorIndexRowFirst::
+                      BlockRows<block_dim> +
+                  sventt::TransposeParallelSVEGatherVectorIndexRowFirst::
+                      BlockCols<block_dim>>>)
           ->Apply(apply_sizes);
     }};
   }

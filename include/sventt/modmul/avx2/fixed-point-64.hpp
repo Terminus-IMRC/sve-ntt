@@ -9,6 +9,7 @@
 
 #include "sventt/common/avx2.hpp"
 #include "sventt/modmul/avx2/modular.hpp"
+#include "sventt/options.hpp"
 
 namespace sventt {
 
@@ -43,24 +44,24 @@ public:
 
   static __m256i from_montgomery(const __m256i b) noexcept { return b; }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode mode = PrecomputeMode::exact>
   static std::uint64_t precompute(const std::uint64_t b) noexcept {
     const std::uint64_t bp{static_cast<std::uint64_t>(
         static_cast<unsigned __int128>(b) * get_ninv128() >> 64)};
-    if constexpr (do_correction) {
+    if constexpr (mode == PrecomputeMode::exact) {
       return bp + ((bp * N + N - 1) >> 63);
     } else {
       return bp;
     }
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode mode = PrecomputeMode::exact>
   static __m256i precompute(const __m256i b) noexcept {
     const __m256i Nvec{avx2::set1(N)};
     __m256i bp{_mm256_add_epi64(
         avx2::mulhi_epu64(b, avx2::set1(N_inv.modulus_inverse_lo)),
         avx2::mullo_epu64(b, avx2::set1(N_inv.modulus_inverse_hi)))};
-    if constexpr (do_correction) {
+    if constexpr (mode == PrecomputeMode::exact) {
       const __m256i t{
           _mm256_add_epi64(avx2::mullo_epu64(bp, Nvec), avx2::set1(N - 1))};
       bp = _mm256_add_epi64(bp, _mm256_srli_epi64(t, 63));
@@ -75,8 +76,9 @@ public:
   }
 
   /*
-   * Recover b from the corrected precomputation computed by precompute<true>.
-   * Since N is odd, bp * N is nonzero modulo 2^64 exactly when bp is nonzero.
+   * Recover b from the corrected precomputation computed by
+   * precompute<PrecomputeMode::exact>. Since N is odd, bp * N is nonzero modulo
+   * 2^64 exactly when bp is nonzero.
    */
   static __m256i reconstruct(const __m256i bp) noexcept {
     const __m256i hi{avx2::mulhi_epu64(bp, avx2::set1(N))};
@@ -93,9 +95,9 @@ public:
     return avx2::modular::subtract<N>(a, b);
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode mode = PrecomputeMode::exact>
   static __m256i multiply(const __m256i a, const __m256i b) noexcept {
-    return multiply(a, b, precompute<do_correction>(b));
+    return multiply(a, b, precompute<mode>(b));
   }
 
   static __m256i multiply(const __m256i a, const __m256i b,

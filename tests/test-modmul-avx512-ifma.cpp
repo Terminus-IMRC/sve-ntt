@@ -53,12 +53,24 @@ constexpr std::uint64_t modulus_51{UINT64_C(0x0007'ffff'ffff'5001)};
 constexpr std::uint64_t modulus_52{UINT64_C(0x000f'ffff'ffff'f001)};
 constexpr std::uint64_t modulus_52_boundary{UINT64_C(0x000f'ffff'ffff'ffd1)};
 
-using modulus_48_type = sventt::Modulus<modulus_48, 5>;
-using modulus_49_type = sventt::Modulus<modulus_49, 3>;
-using modulus_50_type = sventt::Modulus<modulus_50, 11>;
-using modulus_51_type = sventt::Modulus<modulus_51, 5>;
-using modulus_52_type = sventt::Modulus<modulus_52, 19>;
-using modulus_52_boundary_type = sventt::Modulus<modulus_52_boundary, 3>;
+using modulus_48_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_48> +
+                           sventt::Modulus::Generator<5>>;
+using modulus_49_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_49> +
+                           sventt::Modulus::Generator<3>>;
+using modulus_50_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_50> +
+                           sventt::Modulus::Generator<11>>;
+using modulus_51_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_51> +
+                           sventt::Modulus::Generator<5>>;
+using modulus_52_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_52> +
+                           sventt::Modulus::Generator<19>>;
+using modulus_52_boundary_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_52_boundary> +
+                           sventt::Modulus::Generator<3>>;
 
 template <class modulus_type>
 constexpr std::uint64_t precompute_reference(const std::uint64_t b) {
@@ -88,9 +100,10 @@ void verify_scalar_modmul(const std::uint64_t seed) {
     EXPECT_EQ(modmul_type::reconstruct(bp), b);
     if constexpr (std::is_same_v<modmul_type, sventt::FixedPoint64AVX512IFMA<
                                                   modulus_type>> ||
-                  std::is_same_v<
-                      modmul_type,
-                      sventt::LazyFixedPoint64AVX512IFMA<modulus_type>>) {
+                  std::is_same_v<modmul_type,
+                                 sventt::LazyFixedPoint64AVX512IFMA::Layer<
+                                     sventt::LazyFixedPoint64AVX512IFMA::
+                                         ModulusType<modulus_type>>>) {
       EXPECT_EQ(bp, precompute_reference<modulus_type>(b));
     }
     if constexpr (is_montgomery) {
@@ -301,9 +314,10 @@ template <class modmul_type> void verify_lazy_modmul(const std::uint64_t seed) {
       EXPECT_EQ(c_lanes[lane] % N, expected);
       EXPECT_EQ(cn_lanes[lane], c_lanes[lane] % N);
       EXPECT_EQ(modmul_type::reconstruct(bp[lane]), b[lane]);
-      if constexpr (std::is_same_v<
-                        modmul_type,
-                        sventt::LazyFixedPoint64AVX512IFMA<modulus_type>>) {
+      if constexpr (std::is_same_v<modmul_type,
+                                   sventt::LazyFixedPoint64AVX512IFMA::Layer<
+                                       sventt::LazyFixedPoint64AVX512IFMA::
+                                           ModulusType<modulus_type>>>) {
         EXPECT_EQ(bp[lane], precompute_reference<modulus_type>(b[lane]));
       }
     }
@@ -478,27 +492,87 @@ void verify_extended_harvey(const std::uint64_t seed) {
 }
 
 template <class modmul_type, class modulus_type, std::uint64_t m>
-using normalized_kernel = sventt::IterativeNTT<
-    modulus_type, m, sventt::RadixFourAVX512Layer<modmul_type, m, m, 1, false>,
-    sventt::RadixFourAVX512Layer<modmul_type, m, m / 4, 1, false>,
-    sventt::RadixFourAVX512Layer<modmul_type, m, m / 16, 1, true>,
-    sventt::RadixFourAVX512Layer<modmul_type, m, m / 64, m, true>>;
+using normalized_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<m> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixFourAVX512::Layer<
+            sventt::RadixFourAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixFourAVX512::TransformLength<m> +
+            sventt::RadixFourAVX512::StageLength<m> +
+            sventt::RadixFourAVX512::InverseFactor<1> +
+            sventt::RadixFourAVX512::TwiddleMode<
+                sventt::TwiddleTableMode::multiplier_only>>,
+        sventt::RadixFourAVX512::Layer<
+            sventt::RadixFourAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixFourAVX512::TransformLength<m> +
+            sventt::RadixFourAVX512::StageLength<m / 4> +
+            sventt::RadixFourAVX512::InverseFactor<1> +
+            sventt::RadixFourAVX512::TwiddleMode<
+                sventt::TwiddleTableMode::multiplier_only>>,
+        sventt::RadixFourAVX512::Layer<
+            sventt::RadixFourAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixFourAVX512::TransformLength<m> +
+            sventt::RadixFourAVX512::StageLength<m / 16> +
+            sventt::RadixFourAVX512::InverseFactor<1>>,
+        sventt::RadixFourAVX512::Layer<
+            sventt::RadixFourAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixFourAVX512::TransformLength<m> +
+            sventt::RadixFourAVX512::StageLength<m / 64> +
+            sventt::RadixFourAVX512::InverseFactor<m>>>>;
 
 template <class modmul_type, class modulus_type, std::uint64_t m>
-using lazy_kernel = sventt::IterativeNTT<
-    modulus_type, m,
-    sventt::LazyRadixFourAVX512Layer<modmul_type, m, m, 1, true>,
-    sventt::LazyRadixFourAVX512Layer<modmul_type, m, m / 4, 1, true>,
-    sventt::LazyRadixFourAVX512Layer<modmul_type, m, m / 16, 1, true>,
-    sventt::LazyRadixFourAVX512Layer<modmul_type, m, m / 64, m, true>>;
+using lazy_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<m> +
+    sventt::IterativeNTT::Layers<
+        sventt::LazyRadixFourAVX512::Layer<
+            sventt::LazyRadixFourAVX512::ModularMultiplier<modmul_type> +
+            sventt::LazyRadixFourAVX512::TransformLength<m> +
+            sventt::LazyRadixFourAVX512::StageLength<m> +
+            sventt::LazyRadixFourAVX512::InverseFactor<1>>,
+        sventt::LazyRadixFourAVX512::Layer<
+            sventt::LazyRadixFourAVX512::ModularMultiplier<modmul_type> +
+            sventt::LazyRadixFourAVX512::TransformLength<m> +
+            sventt::LazyRadixFourAVX512::StageLength<m / 4> +
+            sventt::LazyRadixFourAVX512::InverseFactor<1>>,
+        sventt::LazyRadixFourAVX512::Layer<
+            sventt::LazyRadixFourAVX512::ModularMultiplier<modmul_type> +
+            sventt::LazyRadixFourAVX512::TransformLength<m> +
+            sventt::LazyRadixFourAVX512::StageLength<m / 16> +
+            sventt::LazyRadixFourAVX512::InverseFactor<1>>,
+        sventt::LazyRadixFourAVX512::Layer<
+            sventt::LazyRadixFourAVX512::ModularMultiplier<modmul_type> +
+            sventt::LazyRadixFourAVX512::TransformLength<m> +
+            sventt::LazyRadixFourAVX512::StageLength<m / 64> +
+            sventt::LazyRadixFourAVX512::InverseFactor<m>>>>;
 
 template <class modmul_type, class modulus_type, std::uint64_t m>
-using extended_harvey_kernel = sventt::IterativeNTT<
-    modulus_type, m,
-    sventt::RadixFourExtendedHarveyAVX512Layer<modmul_type, m, m>,
-    sventt::RadixFourExtendedHarveyAVX512Layer<modmul_type, m, m / 4>,
-    sventt::RadixFourExtendedHarveyAVX512Layer<modmul_type, m, m / 16>,
-    sventt::RadixFourExtendedHarveyAVX512Layer<modmul_type, m, m / 64, m>>;
+using extended_harvey_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<m> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixFourExtendedHarveyAVX512::Layer<
+            sventt::RadixFourExtendedHarveyAVX512::ModularMultiplier<
+                modmul_type> +
+            sventt::RadixFourExtendedHarveyAVX512::TransformLength<m> +
+            sventt::RadixFourExtendedHarveyAVX512::StageLength<m>>,
+        sventt::RadixFourExtendedHarveyAVX512::Layer<
+            sventt::RadixFourExtendedHarveyAVX512::ModularMultiplier<
+                modmul_type> +
+            sventt::RadixFourExtendedHarveyAVX512::TransformLength<m> +
+            sventt::RadixFourExtendedHarveyAVX512::StageLength<m / 4>>,
+        sventt::RadixFourExtendedHarveyAVX512::Layer<
+            sventt::RadixFourExtendedHarveyAVX512::ModularMultiplier<
+                modmul_type> +
+            sventt::RadixFourExtendedHarveyAVX512::TransformLength<m> +
+            sventt::RadixFourExtendedHarveyAVX512::StageLength<m / 16>>,
+        sventt::RadixFourExtendedHarveyAVX512::Layer<
+            sventt::RadixFourExtendedHarveyAVX512::ModularMultiplier<
+                modmul_type> +
+            sventt::RadixFourExtendedHarveyAVX512::TransformLength<m> +
+            sventt::RadixFourExtendedHarveyAVX512::StageLength<m / 64> +
+            sventt::RadixFourExtendedHarveyAVX512::InverseFactor<m>>>>;
 
 template <class kernel_type, bool lazy = false, bool extended_harvey = false>
 void verify_transform() {
@@ -519,10 +593,10 @@ void verify_transform() {
   reference.compute_forward(ref_forward.data(), src.data());
   reference.compute_inverse(ref_inverse.data(), src.data());
 
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   ntt.compute_forward(dst.data(), src.data());
   ntt.compute_inverse(dst_inverse.data(), src.data());
-  const sventt::NTT<kernel_type> ntt_roundtrip{true, true, false};
+  const sventt::NTT<kernel_type> ntt_roundtrip{sventt::MemoryOption::normal};
   ntt_roundtrip.compute_forward(work.data());
   ntt_roundtrip.compute_inverse(work.data());
 
@@ -657,54 +731,91 @@ TEST(PAdic64AVX512IFMA, Modulus52Boundary) {
 
 TEST(LazyFixedPoint64AVX512IFMA, Bounds) {
   static_assert(
-      sventt::LazyFixedPoint64AVX512IFMA<modulus_48_type>::get_bound() == 8);
+      sventt::LazyFixedPoint64AVX512IFMA::Layer<
+          sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_48_type>>::
+          get_bound() == 8);
   static_assert(
-      sventt::LazyFixedPoint64AVX512IFMA<modulus_49_type>::get_bound() == 4);
+      sventt::LazyFixedPoint64AVX512IFMA::Layer<
+          sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_49_type>>::
+          get_bound() == 4);
   static_assert(
-      sventt::LazyFixedPoint64AVX512IFMA<modulus_50_type>::get_bound() == 2);
+      sventt::LazyFixedPoint64AVX512IFMA::Layer<
+          sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_50_type>>::
+          get_bound() == 2);
   static_assert(
-      sventt::LazyFixedPoint64AVX512IFMA<modulus_51_type>::get_bound() == 1);
+      sventt::LazyFixedPoint64AVX512IFMA::Layer<
+          sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_51_type>>::
+          get_bound() == 1);
   static_assert(
-      sventt::LazyFixedPoint64AVX512IFMA<modulus_52_type>::get_bound() == 1);
+      sventt::LazyFixedPoint64AVX512IFMA::Layer<
+          sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_52_type>>::
+          get_bound() == 1);
 }
 
 TEST(LazyPAdic64AVX512IFMA, Bounds) {
-  static_assert(sventt::LazyPAdic64AVX512IFMA<modulus_48_type>::get_bound() ==
-                8);
-  static_assert(sventt::LazyPAdic64AVX512IFMA<modulus_49_type>::get_bound() ==
-                4);
-  static_assert(sventt::LazyPAdic64AVX512IFMA<modulus_50_type>::get_bound() ==
-                2);
-  static_assert(sventt::LazyPAdic64AVX512IFMA<modulus_51_type>::get_bound() ==
-                1);
-  static_assert(sventt::LazyPAdic64AVX512IFMA<modulus_52_type>::get_bound() ==
-                1);
+  static_assert(
+      sventt::LazyPAdic64AVX512IFMA::Layer<
+          sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_48_type>>::
+          get_bound() == 8);
+  static_assert(
+      sventt::LazyPAdic64AVX512IFMA::Layer<
+          sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_49_type>>::
+          get_bound() == 4);
+  static_assert(
+      sventt::LazyPAdic64AVX512IFMA::Layer<
+          sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_50_type>>::
+          get_bound() == 2);
+  static_assert(
+      sventt::LazyPAdic64AVX512IFMA::Layer<
+          sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_51_type>>::
+          get_bound() == 1);
+  static_assert(
+      sventt::LazyPAdic64AVX512IFMA::Layer<
+          sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_52_type>>::
+          get_bound() == 1);
 }
 
 TEST(LazyAVX512IFMA, FixedPointModuli48To52) {
-  verify_scalar_modmul<sventt::LazyFixedPoint64AVX512IFMA<modulus_48_type>,
-                       false>(25);
-  verify_lazy_modmul<sventt::LazyFixedPoint64AVX512IFMA<modulus_48_type>>(26);
-  verify_lazy_butterflies<sventt::LazyFixedPoint64AVX512IFMA<modulus_48_type>>(
-      27);
-  verify_lazy_modmul<sventt::LazyFixedPoint64AVX512IFMA<modulus_49_type>>(28);
-  verify_lazy_modmul<sventt::LazyFixedPoint64AVX512IFMA<modulus_50_type>>(29);
-  verify_lazy_modmul<sventt::LazyFixedPoint64AVX512IFMA<modulus_51_type>>(30);
-  verify_lazy_modmul<sventt::LazyFixedPoint64AVX512IFMA<modulus_52_type>>(31);
-  verify_lazy_modmul<
-      sventt::LazyFixedPoint64AVX512IFMA<modulus_52_boundary_type>>(32);
+  verify_scalar_modmul<
+      sventt::LazyFixedPoint64AVX512IFMA::Layer<
+          sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_48_type>>,
+      false>(25);
+  verify_lazy_modmul<sventt::LazyFixedPoint64AVX512IFMA::Layer<
+      sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_48_type>>>(26);
+  verify_lazy_butterflies<sventt::LazyFixedPoint64AVX512IFMA::Layer<
+      sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_48_type>>>(27);
+  verify_lazy_modmul<sventt::LazyFixedPoint64AVX512IFMA::Layer<
+      sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_49_type>>>(28);
+  verify_lazy_modmul<sventt::LazyFixedPoint64AVX512IFMA::Layer<
+      sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_50_type>>>(29);
+  verify_lazy_modmul<sventt::LazyFixedPoint64AVX512IFMA::Layer<
+      sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_51_type>>>(30);
+  verify_lazy_modmul<sventt::LazyFixedPoint64AVX512IFMA::Layer<
+      sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_52_type>>>(31);
+  verify_lazy_modmul<sventt::LazyFixedPoint64AVX512IFMA::Layer<
+      sventt::LazyFixedPoint64AVX512IFMA::ModulusType<
+          modulus_52_boundary_type>>>(32);
 }
 
 TEST(LazyAVX512IFMA, PAdicModuli48To52) {
-  verify_scalar_modmul<sventt::LazyPAdic64AVX512IFMA<modulus_48_type>, true>(
-      33);
-  verify_lazy_modmul<sventt::LazyPAdic64AVX512IFMA<modulus_48_type>>(34);
-  verify_lazy_butterflies<sventt::LazyPAdic64AVX512IFMA<modulus_48_type>>(35);
-  verify_lazy_modmul<sventt::LazyPAdic64AVX512IFMA<modulus_49_type>>(36);
-  verify_lazy_modmul<sventt::LazyPAdic64AVX512IFMA<modulus_50_type>>(37);
-  verify_lazy_modmul<sventt::LazyPAdic64AVX512IFMA<modulus_51_type>>(38);
-  verify_lazy_modmul<sventt::LazyPAdic64AVX512IFMA<modulus_52_type>>(39);
-  verify_lazy_modmul<sventt::LazyPAdic64AVX512IFMA<modulus_52_boundary_type>>(
+  verify_scalar_modmul<
+      sventt::LazyPAdic64AVX512IFMA::Layer<
+          sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_48_type>>,
+      true>(33);
+  verify_lazy_modmul<sventt::LazyPAdic64AVX512IFMA::Layer<
+      sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_48_type>>>(34);
+  verify_lazy_butterflies<sventt::LazyPAdic64AVX512IFMA::Layer<
+      sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_48_type>>>(35);
+  verify_lazy_modmul<sventt::LazyPAdic64AVX512IFMA::Layer<
+      sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_49_type>>>(36);
+  verify_lazy_modmul<sventt::LazyPAdic64AVX512IFMA::Layer<
+      sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_50_type>>>(37);
+  verify_lazy_modmul<sventt::LazyPAdic64AVX512IFMA::Layer<
+      sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_51_type>>>(38);
+  verify_lazy_modmul<sventt::LazyPAdic64AVX512IFMA::Layer<
+      sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_52_type>>>(39);
+  verify_lazy_modmul<sventt::LazyPAdic64AVX512IFMA::Layer<
+      sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_52_boundary_type>>>(
       40);
 }
 
@@ -751,39 +862,59 @@ TEST(AVX512IFMA, NTTPAdicModuli48To52) {
 }
 
 TEST(AVX512IFMA, NTTLazyFixedPointModuli48To52) {
-  ntt_verifications<modulus_48_type,
-                    sventt::LazyFixedPoint64AVX512IFMA<modulus_48_type>,
-                    true>::run();
-  ntt_verifications<modulus_49_type,
-                    sventt::LazyFixedPoint64AVX512IFMA<modulus_49_type>,
-                    true>::run();
-  ntt_verifications<modulus_50_type,
-                    sventt::LazyFixedPoint64AVX512IFMA<modulus_50_type>,
-                    true>::run();
-  ntt_verifications<modulus_51_type,
-                    sventt::LazyFixedPoint64AVX512IFMA<modulus_51_type>,
-                    true>::run();
-  ntt_verifications<modulus_52_type,
-                    sventt::LazyFixedPoint64AVX512IFMA<modulus_52_type>,
-                    true>::run();
+  ntt_verifications<
+      modulus_48_type,
+      sventt::LazyFixedPoint64AVX512IFMA::Layer<
+          sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_48_type>>,
+      true>::run();
+  ntt_verifications<
+      modulus_49_type,
+      sventt::LazyFixedPoint64AVX512IFMA::Layer<
+          sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_49_type>>,
+      true>::run();
+  ntt_verifications<
+      modulus_50_type,
+      sventt::LazyFixedPoint64AVX512IFMA::Layer<
+          sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_50_type>>,
+      true>::run();
+  ntt_verifications<
+      modulus_51_type,
+      sventt::LazyFixedPoint64AVX512IFMA::Layer<
+          sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_51_type>>,
+      true>::run();
+  ntt_verifications<
+      modulus_52_type,
+      sventt::LazyFixedPoint64AVX512IFMA::Layer<
+          sventt::LazyFixedPoint64AVX512IFMA::ModulusType<modulus_52_type>>,
+      true>::run();
 }
 
 TEST(AVX512IFMA, NTTLazyPAdicModuli48To52) {
-  ntt_verifications<modulus_48_type,
-                    sventt::LazyPAdic64AVX512IFMA<modulus_48_type>,
-                    true>::run();
-  ntt_verifications<modulus_49_type,
-                    sventt::LazyPAdic64AVX512IFMA<modulus_49_type>,
-                    true>::run();
-  ntt_verifications<modulus_50_type,
-                    sventt::LazyPAdic64AVX512IFMA<modulus_50_type>,
-                    true>::run();
-  ntt_verifications<modulus_51_type,
-                    sventt::LazyPAdic64AVX512IFMA<modulus_51_type>,
-                    true>::run();
-  ntt_verifications<modulus_52_type,
-                    sventt::LazyPAdic64AVX512IFMA<modulus_52_type>,
-                    true>::run();
+  ntt_verifications<
+      modulus_48_type,
+      sventt::LazyPAdic64AVX512IFMA::Layer<
+          sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_48_type>>,
+      true>::run();
+  ntt_verifications<
+      modulus_49_type,
+      sventt::LazyPAdic64AVX512IFMA::Layer<
+          sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_49_type>>,
+      true>::run();
+  ntt_verifications<
+      modulus_50_type,
+      sventt::LazyPAdic64AVX512IFMA::Layer<
+          sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_50_type>>,
+      true>::run();
+  ntt_verifications<
+      modulus_51_type,
+      sventt::LazyPAdic64AVX512IFMA::Layer<
+          sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_51_type>>,
+      true>::run();
+  ntt_verifications<
+      modulus_52_type,
+      sventt::LazyPAdic64AVX512IFMA::Layer<
+          sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_52_type>>,
+      true>::run();
 }
 
 TEST(ExtendedHarvey64AVX512IFMA, NTTModuli48To51) {

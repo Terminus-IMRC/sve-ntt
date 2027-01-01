@@ -9,6 +9,7 @@
 
 #include "sventt/common/avx512.hpp"
 #include "sventt/modmul/avx512/modular.hpp"
+#include "sventt/options.hpp"
 
 namespace sventt {
 
@@ -67,9 +68,8 @@ public:
     return bp * N;
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode = PrecomputeMode::exact>
   static __m512i precompute(const __m512i b) noexcept {
-    (void)do_correction;
     constexpr std::uint64_t N_inv{modulus_type::get_montgomery_inverse()};
     return avx512::mullo_epu64(b, avx512::set1(N_inv));
   }

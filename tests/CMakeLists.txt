@@ -15,6 +15,11 @@ sventt_check_source(
   SVENTT_SVE_VECTOR_LENGTH_FIXED
   "static_assert(__ARM_FEATURE_SVE && __ARM_FEATURE_SVE_BITS != 0);")
 
+# Expose the SVE selection to examples/CMakeLists.txt.
+set(SVENTT_SVE_VECTOR_LENGTH_FIXED
+    "${SVENTT_SVE_VECTOR_LENGTH_FIXED}"
+    PARENT_SCOPE)
+
 if(SVENTT_HAS_SVE AND NOT SVENTT_SVE_VECTOR_LENGTH_FIXED)
   message(
     WARNING "SVE backend is disabled because the vector length is not fixed at "

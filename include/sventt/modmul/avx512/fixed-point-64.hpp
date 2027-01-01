@@ -9,6 +9,7 @@
 
 #include "sventt/common/avx512.hpp"
 #include "sventt/modmul/avx512/modular.hpp"
+#include "sventt/options.hpp"
 
 namespace sventt {
 
@@ -43,24 +44,24 @@ public:
 
   static __m512i from_montgomery(const __m512i b) noexcept { return b; }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode mode = PrecomputeMode::exact>
   static std::uint64_t precompute(const std::uint64_t b) noexcept {
     const std::uint64_t bp{static_cast<std::uint64_t>(
         static_cast<unsigned __int128>(b) * get_ninv128() >> 64)};
-    if constexpr (do_correction) {
+    if constexpr (mode == PrecomputeMode::exact) {
       return bp + ((bp * N + N - 1) >> 63);
     } else {
       return bp;
     }
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode mode = PrecomputeMode::exact>
   static __m512i precompute(const __m512i b) noexcept {
     const __m512i Nvec{avx512::set1(N)};
     __m512i bp{_mm512_add_epi64(
         avx512::mulhi_epu64(b, avx512::set1(N_inv.modulus_inverse_lo)),
         avx512::mullo_epu64(b, avx512::set1(N_inv.modulus_inverse_hi)))};
-    if constexpr (do_correction) {
+    if constexpr (mode == PrecomputeMode::exact) {
       const __m512i t{
           _mm512_add_epi64(avx512::mullo_epu64(bp, Nvec), avx512::set1(N - 1))};
       bp = _mm512_add_epi64(bp, _mm512_srli_epi64(t, 63));
@@ -75,8 +76,9 @@ public:
   }
 
   /*
-   * Recover b from the corrected precomputation computed by precompute<true>.
-   * Since N is odd, bp * N is nonzero modulo 2^64 exactly when bp is nonzero.
+   * Recover b from the corrected precomputation computed by
+   * precompute<PrecomputeMode::exact>. Since N is odd, bp * N is nonzero modulo
+   * 2^64 exactly when bp is nonzero.
    */
   static __m512i reconstruct(const __m512i bp) noexcept {
     const __m512i zero{_mm512_setzero_si512()};
@@ -93,9 +95,9 @@ public:
     return avx512::modular::subtract<N>(a, b);
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode mode = PrecomputeMode::exact>
   static __m512i multiply(const __m512i a, const __m512i b) noexcept {
-    return multiply(a, b, precompute<do_correction>(b));
+    return multiply(a, b, precompute<mode>(b));
   }
 
   static __m512i multiply(const __m512i a, const __m512i b,

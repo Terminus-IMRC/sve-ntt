@@ -13,16 +13,21 @@ namespace modmul_bench {
 
 inline constexpr std::uint64_t seed{UINT64_C(12345)};
 
-using modulus_62_type =
-    sventt::Modulus<UINT64_C(0x3a00'0000'0000'0001), UINT64_C(3)>;
-using modulus_63_type =
-    sventt::Modulus<UINT64_C(0x7fff'ffff'ffff'ffe9), UINT64_C(3)>;
-using modulus_64_type =
-    sventt::Modulus<UINT64_C(0xffff'fc6e'8000'0001), UINT64_C(3)>;
-using modulus_low32_one_type =
-    sventt::Modulus<UINT64_C(0x7fff'fff9'0000'0001), UINT64_C(3)>;
-using modulus_goldilocks_type =
-    sventt::Modulus<UINT64_C(0xffff'ffff'0000'0001), UINT64_C(3)>;
+using modulus_62_type = sventt::Modulus::Layer<
+    sventt::Modulus::ModulusValue<UINT64_C(0x3a00'0000'0000'0001)> +
+    sventt::Modulus::Generator<UINT64_C(3)>>;
+using modulus_63_type = sventt::Modulus::Layer<
+    sventt::Modulus::ModulusValue<UINT64_C(0x7fff'ffff'ffff'ffe9)> +
+    sventt::Modulus::Generator<UINT64_C(3)>>;
+using modulus_64_type = sventt::Modulus::Layer<
+    sventt::Modulus::ModulusValue<UINT64_C(0xffff'fc6e'8000'0001)> +
+    sventt::Modulus::Generator<UINT64_C(3)>>;
+using modulus_low32_one_type = sventt::Modulus::Layer<
+    sventt::Modulus::ModulusValue<UINT64_C(0x7fff'fff9'0000'0001)> +
+    sventt::Modulus::Generator<UINT64_C(3)>>;
+using modulus_goldilocks_type = sventt::Modulus::Layer<
+    sventt::Modulus::ModulusValue<UINT64_C(0xffff'ffff'0000'0001)> +
+    sventt::Modulus::Generator<UINT64_C(3)>>;
 
 inline std::uint64_t random_residue(std::default_random_engine &rng,
                                     const std::uint64_t N) {

@@ -45,7 +45,9 @@ void verify_modmul(const std::uint64_t N, const std::uint64_t seed) {
   using modulus_type = typename modmul_type::modulus_type;
   static_assert(
       std::is_same_v<modulus_type,
-                     sventt::Modulus<modulus_type::get_modulus(), 3>>);
+                     sventt::Modulus::Layer<sventt::Modulus::ModulusValue<
+                                                modulus_type::get_modulus()> +
+                                            sventt::Modulus::Generator<3>>>);
 
   std::default_random_engine rng{seed};
   std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
@@ -203,12 +205,21 @@ constexpr std::uint64_t modulus_63{UINT64_C(0x7fff'ffff'ffff'ffe9)};
 constexpr std::uint64_t modulus_63_low_one{UINT64_C(0x7fff'fff9'0000'0001)};
 constexpr std::uint64_t modulus_64{UINT64_C(0xffff'fc6e'8000'0001)};
 
-using modulus_62_type = sventt::Modulus<modulus_62, 3>;
-using modulus_62_non_friendly_type =
-    sventt::Modulus<modulus_62_non_friendly, 3>;
-using modulus_63_type = sventt::Modulus<modulus_63, 3>;
-using modulus_63_low_one_type = sventt::Modulus<modulus_63_low_one, 3>;
-using modulus_64_type = sventt::Modulus<modulus_64, 3>;
+using modulus_62_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_62> +
+                           sventt::Modulus::Generator<3>>;
+using modulus_62_non_friendly_type = sventt::Modulus::Layer<
+    sventt::Modulus::ModulusValue<modulus_62_non_friendly> +
+    sventt::Modulus::Generator<3>>;
+using modulus_63_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_63> +
+                           sventt::Modulus::Generator<3>>;
+using modulus_63_low_one_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_63_low_one> +
+                           sventt::Modulus::Generator<3>>;
+using modulus_64_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_64> +
+                           sventt::Modulus::Generator<3>>;
 
 } // namespace
 

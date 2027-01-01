@@ -12,154 +12,162 @@
 #include "sventt/lazy.hpp"
 #include "sventt/modmul/asimd/lazy-common.hpp"
 #include "sventt/modmul/asimd/lazy-p-adic-interleave-64.hpp"
+#include "sventt/options.hpp"
 
 namespace sventt {
 
-template <class modulus_type_> class LazyPAdic64ASIMD {
+struct LazyPAdic64ASIMD : option::LazyModmulMixin {
+  template <auto Options = OptionSet{}> class Layer {
+    static_assert(validate_options_v<Options, LazyPAdic64ASIMD::option_keys>,
+                  "invalid option passed to LazyPAdic64ASIMD");
 
-public:
-  using modulus_type = modulus_type_;
-  static constexpr bool is_lazy = true;
+  public:
+    using modulus_type = option_type_t<Options, option_key::ModulusType>;
+    static constexpr std::uint64_t bound{
+        option_value_or<Options, option_key::LazyBound,
+                        lazy::get_default_bound<modulus_type>()>};
+    static_assert(bound >= 1 && static_cast<unsigned __int128>(2) * bound *
+                                        modulus_type::get_modulus() <=
+                                    UINT64_MAX,
+                  "Lazy bound must leave room for sums and differences "
+                  "below 2^64");
+    using interleave_type = sventt::LazyPAdicInterleave64ASIMD::Layer<Options>;
 
-private:
-  static constexpr std::uint64_t N{modulus_type::get_modulus()};
-  static constexpr std::uint64_t N_inv{modulus_type::get_montgomery_inverse()};
-  static constexpr bool use_interleaved_reduction{
-      N % (UINT64_C(1) << 32) == 1 && std::bit_width(N) <= 62};
-  static constexpr std::uint64_t R_mod_N{static_cast<std::uint64_t>(
-      (static_cast<unsigned __int128>(UINT64_C(1)) << 64) % N)};
-  static constexpr std::uint64_t R2_mod_N{
-      modulus_type::multiply(R_mod_N, R_mod_N)};
+    static constexpr bool is_lazy = true;
 
-  static_assert(lazy::supports_modulus<modulus_type>(),
-                "Lazy modmul requires an odd modulus with bit width <= 63");
+  private:
+    static constexpr std::uint64_t N{modulus_type::get_modulus()};
+    static constexpr std::uint64_t N_inv{
+        modulus_type::get_montgomery_inverse()};
+    static constexpr bool use_interleaved_reduction{
+        N % (UINT64_C(1) << 32) == 1 && std::bit_width(N) <= 62};
+    static constexpr std::uint64_t R_mod_N{static_cast<std::uint64_t>(
+        (static_cast<unsigned __int128>(UINT64_C(1)) << 64) % N)};
+    static constexpr std::uint64_t R2_mod_N{
+        modulus_type::multiply(R_mod_N, R_mod_N)};
 
-public:
-  static constexpr std::uint64_t get_bound(void) {
-    return lazy::get_default_bound<modulus_type>();
-  }
+    static_assert(lazy::supports_modulus<modulus_type>(),
+                  "Lazy modmul requires an odd modulus with bit width <= 63");
 
-  static constexpr std::uint64_t to_montgomery(const std::uint64_t b) {
-    return modulus_type::multiply(b, -N);
-  }
+  public:
+    static constexpr std::uint64_t get_bound(void) { return bound; }
 
-  static constexpr std::uint64_t from_montgomery(const std::uint64_t b) {
-    return modulus_type::multiply(b, modulus_type::invert(-N));
-  }
-
-  static uint64x2_t to_montgomery(const uint64x2_t b) noexcept {
-    const uint64x2_t R2{asimd::set1(R2_mod_N)};
-    return multiply_normalize(b, R2, precompute(R2));
-  }
-
-  static uint64x2_t from_montgomery(const uint64x2_t b) noexcept {
-    return multiply_normalize(b, asimd::set1(1));
-  }
-
-  static constexpr std::uint64_t precompute(const std::uint64_t b) {
-    return b * N_inv;
-  }
-
-  [[gnu::always_inline]] static inline uint64x2_t
-  precompute(const uint64x2_t b) noexcept {
-    return asimd::modular::mullo_epu64_const<N_inv>(b);
-  }
-
-  [[gnu::always_inline]] static inline uint64x2_t
-  multiply_lazy(const uint64x2_t a, const uint64x2_t b,
-                const uint64x2_t bp) noexcept {
-    if constexpr (use_interleaved_reduction) {
-      return sventt::LazyPAdicInterleave64ASIMD<modulus_type>::multiply_lazy(
-          a, b, bp);
-    } else {
-      const uint64x2_t Nvec{asimd::set1(N)};
-      const uint64x2_t q{asimd::mullo_epu64(a, bp)};
-      const uint64x2_t ab1{asimd::mulhi_epu64(a, b)};
-      const uint64x2_t qN1{asimd::modular::mulhi_epu64_const<N>(q)};
-      return vsubq_u64(vaddq_u64(ab1, Nvec), qN1);
+    static constexpr std::uint64_t to_montgomery(const std::uint64_t b) {
+      return modulus_type::multiply(b, -N);
     }
-  }
 
-  template <bool do_correction = true>
-  static uint64x2_t multiply(const uint64x2_t a, const uint64x2_t b) noexcept {
-    return multiply(a, b, precompute(b));
-  }
-
-  static uint64x2_t multiply(const uint64x2_t a, const uint64x2_t b,
-                             const uint64x2_t bp) noexcept {
-    return multiply_lazy(a, b, bp);
-  }
-
-  [[gnu::always_inline]] static inline uint64x2_t
-  multiply_normalize(const uint64x2_t a, const uint64x2_t b,
-                     const uint64x2_t bp) noexcept {
-    if constexpr (use_interleaved_reduction) {
-      return sventt::LazyPAdicInterleave64ASIMD<
-          modulus_type>::multiply_normalize(a, b, bp);
-    } else {
-      return asimd::lazy::reduce_modulus<modulus_type>(multiply_lazy(a, b, bp));
+    static constexpr std::uint64_t from_montgomery(const std::uint64_t b) {
+      return modulus_type::multiply(b, modulus_type::invert(-N));
     }
-  }
 
-  [[gnu::always_inline]] static inline uint64x2_t
-  multiply_normalize(const uint64x2_t a, const uint64x2_t b) noexcept {
-    return multiply_normalize(a, b, precompute(b));
-  }
-
-  [[gnu::always_inline]] static inline void
-  butterfly_forward(uint64x2_t &x0, uint64x2_t &x1) noexcept {
-    if constexpr (use_interleaved_reduction) {
-      sventt::LazyPAdicInterleave64ASIMD<modulus_type>::butterfly_forward(x0,
-                                                                          x1);
-    } else {
-      asimd::lazy::butterfly_forward<LazyPAdic64ASIMD>(x0, x1);
+    static uint64x2_t to_montgomery(const uint64x2_t b) noexcept {
+      const uint64x2_t R2{asimd::set1(R2_mod_N)};
+      return multiply_normalize(b, R2, precompute(R2));
     }
-  }
 
-  [[gnu::always_inline]] static inline void
-  butterfly_forward(uint64x2_t &x0, uint64x2_t &x1, const uint64x2_t w,
-                    const uint64x2_t wp) noexcept {
-    if constexpr (use_interleaved_reduction) {
-      sventt::LazyPAdicInterleave64ASIMD<modulus_type>::butterfly_forward(
-          x0, x1, w, wp);
-    } else {
-      asimd::lazy::butterfly_forward<LazyPAdic64ASIMD>(x0, x1, w, wp);
+    static uint64x2_t from_montgomery(const uint64x2_t b) noexcept {
+      return multiply_normalize(b, asimd::set1(1));
     }
-  }
 
-  [[gnu::always_inline]] static inline void
-  butterfly_forward(uint64x2_t &x0, uint64x2_t &x1, const uint64x2_t w0,
-                    const uint64x2_t w0p, const uint64x2_t w1,
-                    const uint64x2_t w1p) noexcept {
-    if constexpr (use_interleaved_reduction) {
-      sventt::LazyPAdicInterleave64ASIMD<modulus_type>::butterfly_forward(
-          x0, x1, w0, w0p, w1, w1p);
-    } else {
-      asimd::lazy::butterfly_forward<LazyPAdic64ASIMD>(x0, x1, w0, w0p, w1,
-                                                       w1p);
+    static constexpr std::uint64_t precompute(const std::uint64_t b) {
+      return b * N_inv;
     }
-  }
 
-  [[gnu::always_inline]] static inline void
-  butterfly_inverse(uint64x2_t &x0, uint64x2_t &x1) noexcept {
-    if constexpr (use_interleaved_reduction) {
-      sventt::LazyPAdicInterleave64ASIMD<modulus_type>::butterfly_inverse(x0,
-                                                                          x1);
-    } else {
-      asimd::lazy::butterfly_inverse<LazyPAdic64ASIMD>(x0, x1);
+    [[gnu::always_inline]] static inline uint64x2_t
+    precompute(const uint64x2_t b) noexcept {
+      return asimd::modular::mullo_epu64_const<N_inv>(b);
     }
-  }
 
-  [[gnu::always_inline]] static inline void
-  butterfly_inverse(uint64x2_t &x0, uint64x2_t &x1, const uint64x2_t w,
-                    const uint64x2_t wp) noexcept {
-    if constexpr (use_interleaved_reduction) {
-      sventt::LazyPAdicInterleave64ASIMD<modulus_type>::butterfly_inverse(
-          x0, x1, w, wp);
-    } else {
-      asimd::lazy::butterfly_inverse<LazyPAdic64ASIMD>(x0, x1, w, wp);
+    [[gnu::always_inline]] static inline uint64x2_t
+    multiply_lazy(const uint64x2_t a, const uint64x2_t b,
+                  const uint64x2_t bp) noexcept {
+      if constexpr (use_interleaved_reduction) {
+        return interleave_type::multiply_lazy(a, b, bp);
+      } else {
+        const uint64x2_t Nvec{asimd::set1(N)};
+        const uint64x2_t q{asimd::mullo_epu64(a, bp)};
+        const uint64x2_t ab1{asimd::mulhi_epu64(a, b)};
+        const uint64x2_t qN1{asimd::modular::mulhi_epu64_const<N>(q)};
+        return vsubq_u64(vaddq_u64(ab1, Nvec), qN1);
+      }
     }
-  }
+
+    template <PrecomputeMode = PrecomputeMode::exact>
+    static uint64x2_t multiply(const uint64x2_t a,
+                               const uint64x2_t b) noexcept {
+      return multiply(a, b, precompute(b));
+    }
+
+    static uint64x2_t multiply(const uint64x2_t a, const uint64x2_t b,
+                               const uint64x2_t bp) noexcept {
+      return multiply_lazy(a, b, bp);
+    }
+
+    [[gnu::always_inline]] static inline uint64x2_t
+    multiply_normalize(const uint64x2_t a, const uint64x2_t b,
+                       const uint64x2_t bp) noexcept {
+      if constexpr (use_interleaved_reduction) {
+        return interleave_type::multiply_normalize(a, b, bp);
+      } else {
+        return asimd::lazy::reduce_modulus<modulus_type>(
+            multiply_lazy(a, b, bp));
+      }
+    }
+
+    [[gnu::always_inline]] static inline uint64x2_t
+    multiply_normalize(const uint64x2_t a, const uint64x2_t b) noexcept {
+      return multiply_normalize(a, b, precompute(b));
+    }
+
+    [[gnu::always_inline]] static inline void
+    butterfly_forward(uint64x2_t &x0, uint64x2_t &x1) noexcept {
+      if constexpr (use_interleaved_reduction) {
+        interleave_type::butterfly_forward(x0, x1);
+      } else {
+        asimd::lazy::butterfly_forward<Layer>(x0, x1);
+      }
+    }
+
+    [[gnu::always_inline]] static inline void
+    butterfly_forward(uint64x2_t &x0, uint64x2_t &x1, const uint64x2_t w,
+                      const uint64x2_t wp) noexcept {
+      if constexpr (use_interleaved_reduction) {
+        interleave_type::butterfly_forward(x0, x1, w, wp);
+      } else {
+        asimd::lazy::butterfly_forward<Layer>(x0, x1, w, wp);
+      }
+    }
+
+    [[gnu::always_inline]] static inline void
+    butterfly_forward(uint64x2_t &x0, uint64x2_t &x1, const uint64x2_t w0,
+                      const uint64x2_t w0p, const uint64x2_t w1,
+                      const uint64x2_t w1p) noexcept {
+      if constexpr (use_interleaved_reduction) {
+        interleave_type::butterfly_forward(x0, x1, w0, w0p, w1, w1p);
+      } else {
+        asimd::lazy::butterfly_forward<Layer>(x0, x1, w0, w0p, w1, w1p);
+      }
+    }
+
+    [[gnu::always_inline]] static inline void
+    butterfly_inverse(uint64x2_t &x0, uint64x2_t &x1) noexcept {
+      if constexpr (use_interleaved_reduction) {
+        interleave_type::butterfly_inverse(x0, x1);
+      } else {
+        asimd::lazy::butterfly_inverse<Layer>(x0, x1);
+      }
+    }
+
+    [[gnu::always_inline]] static inline void
+    butterfly_inverse(uint64x2_t &x0, uint64x2_t &x1, const uint64x2_t w,
+                      const uint64x2_t wp) noexcept {
+      if constexpr (use_interleaved_reduction) {
+        interleave_type::butterfly_inverse(x0, x1, w, wp);
+      } else {
+        asimd::lazy::butterfly_inverse<Layer>(x0, x1, w, wp);
+      }
+    }
+  };
 };
 
 } // namespace sventt

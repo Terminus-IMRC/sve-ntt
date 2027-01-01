@@ -21,22 +21,37 @@ template <typename modulus_type> class ModulusFixture : public testing::Test {};
 
 using ModulusTypes = ::testing::Types<
     /* A famous Goldilocks prime with the smallest generator. */
-    sventt::Modulus<UINT64_C(0xffff'ffff'0000'0001), 7>,
+    sventt::Modulus::Layer<
+        sventt::Modulus::ModulusValue<UINT64_C(0xffff'ffff'0000'0001)> +
+        sventt::Modulus::Generator<7>>,
     /* A famous Goldiloks prime with a random generator. */
-    sventt::Modulus<UINT64_C(0xffff'ffff'0000'0001),
-                    UINT64_C(0xf448'72f5'ec1c'4cc0)>,
+    sventt::Modulus::Layer<
+        sventt::Modulus::ModulusValue<UINT64_C(0xffff'ffff'0000'0001)> +
+        sventt::Modulus::Generator<UINT64_C(0xf448'72f5'ec1c'4cc0)>>,
     /* A random 64-bit prime. */
-    sventt::Modulus<UINT64_C(0xa3b2'5f40'0c7a'8001), 5>,
+    sventt::Modulus::Layer<
+        sventt::Modulus::ModulusValue<UINT64_C(0xa3b2'5f40'0c7a'8001)> +
+        sventt::Modulus::Generator<5>>,
     /* A random 63-bit prime. */
-    sventt::Modulus<UINT64_C(0x41d3'3d0d'1fbf'8001), 6>,
+    sventt::Modulus::Layer<
+        sventt::Modulus::ModulusValue<UINT64_C(0x41d3'3d0d'1fbf'8001)> +
+        sventt::Modulus::Generator<6>>,
     /* A random 62-bit prime. */
-    sventt::Modulus<UINT64_C(0x3164'c5d5'9b09'0001), 13>,
+    sventt::Modulus::Layer<
+        sventt::Modulus::ModulusValue<UINT64_C(0x3164'c5d5'9b09'0001)> +
+        sventt::Modulus::Generator<13>>,
     /* A random 61-bit prime. */
-    sventt::Modulus<UINT64_C(0x1e4a'0e19'e454'8001), 3>,
+    sventt::Modulus::Layer<
+        sventt::Modulus::ModulusValue<UINT64_C(0x1e4a'0e19'e454'8001)> +
+        sventt::Modulus::Generator<3>>,
     /* A random 60-bit prime. */
-    sventt::Modulus<UINT64_C(0x08aa'9029'7f87'0001), 3>,
+    sventt::Modulus::Layer<
+        sventt::Modulus::ModulusValue<UINT64_C(0x08aa'9029'7f87'0001)> +
+        sventt::Modulus::Generator<3>>,
     /* The fifth Fermat prime. */
-    sventt::Modulus<UINT64_C(0x0000'0000'0001'0001), 3>>;
+    sventt::Modulus::Layer<
+        sventt::Modulus::ModulusValue<UINT64_C(0x0000'0000'0001'0001)> +
+        sventt::Modulus::Generator<3>>>;
 
 TYPED_TEST_SUITE(ModulusFixture, ModulusTypes);
 
@@ -302,15 +317,33 @@ TYPED_TEST(ModulusFixture, GaussianPolynomialCoefficient) {
   using modmul_type = sventt::PAdic64SVE<modulus_type>;
 
   constexpr std::uint64_t len{std::uint64_t{1} << 15};
-  using kernel_type = sventt::IterativeNTT<
-      modulus_type, len,
-      sventt::RadixEightSVELayer<modmul_type, len, std::uint64_t{1} << 15>,
-      sventt::RadixEightSVELayer<modmul_type, len, std::uint64_t{1} << 12>,
-      sventt::RadixEightSVELayer<modmul_type, len, std::uint64_t{1} << 9>,
-      sventt::RadixEightSVELayer<modmul_type, len, std::uint64_t{1} << 6>,
-      sventt::RadixEightSVELayer<modmul_type, len, std::uint64_t{1} << 3, len>>;
+  using kernel_type = sventt::IterativeNTT::Layer<
+      sventt::IterativeNTT::ModulusType<modulus_type> +
+      sventt::IterativeNTT::TransformLength<len> +
+      sventt::IterativeNTT::Layers<
+          sventt::RadixEightSVE::Layer<
+              sventt::RadixEightSVE::ModularMultiplier<modmul_type> +
+              sventt::RadixEightSVE::TransformLength<len> +
+              sventt::RadixEightSVE::StageLength<std::uint64_t{1} << 15>>,
+          sventt::RadixEightSVE::Layer<
+              sventt::RadixEightSVE::ModularMultiplier<modmul_type> +
+              sventt::RadixEightSVE::TransformLength<len> +
+              sventt::RadixEightSVE::StageLength<std::uint64_t{1} << 12>>,
+          sventt::RadixEightSVE::Layer<
+              sventt::RadixEightSVE::ModularMultiplier<modmul_type> +
+              sventt::RadixEightSVE::TransformLength<len> +
+              sventt::RadixEightSVE::StageLength<std::uint64_t{1} << 9>>,
+          sventt::RadixEightSVE::Layer<
+              sventt::RadixEightSVE::ModularMultiplier<modmul_type> +
+              sventt::RadixEightSVE::TransformLength<len> +
+              sventt::RadixEightSVE::StageLength<std::uint64_t{1} << 6>>,
+          sventt::RadixEightSVE::Layer<
+              sventt::RadixEightSVE::ModularMultiplier<modmul_type> +
+              sventt::RadixEightSVE::TransformLength<len> +
+              sventt::RadixEightSVE::StageLength<std::uint64_t{1} << 3> +
+              sventt::RadixEightSVE::InverseFactor<len>>>>;
 
-  sventt::NTT<kernel_type> ntt{true, true, false};
+  sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
 
   const std::vector<std::tuple<std::uint64_t, std::string>> expected{
       {10, "78132541528"},

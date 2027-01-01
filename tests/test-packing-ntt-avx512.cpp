@@ -19,25 +19,113 @@ namespace {
 
 constexpr std::uint64_t modulus_48{UINT64_C(0x0000'ffff'ffff'c001)};
 constexpr std::uint64_t modulus_52{UINT64_C(0x000f'ffff'ffff'f001)};
-using modulus_48_type = sventt::Modulus<modulus_48, 5>;
-using modulus_52_type = sventt::Modulus<modulus_52, 19>;
+using modulus_48_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_48> +
+                           sventt::Modulus::Generator<5>>;
+using modulus_52_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_52> +
+                           sventt::Modulus::Generator<19>>;
+
+template <class modmul_type, std::uint64_t m, std::uint64_t n,
+          std::uint64_t inverse_factor = 1,
+          sventt::TwiddleTableMode twiddle_mode =
+              sventt::TwiddleTableMode::full,
+          class column_packing_type = void, class twiddle_packing_type = void>
+using radix_two_layer = sventt::RadixTwoAVX512::Layer<
+    sventt::RadixTwoAVX512::ModularMultiplier<modmul_type> +
+    sventt::RadixTwoAVX512::TransformLength<m> +
+    sventt::RadixTwoAVX512::StageLength<n> +
+    sventt::RadixTwoAVX512::InverseFactor<inverse_factor> +
+    sventt::RadixTwoAVX512::TwiddleMode<twiddle_mode> +
+    sventt::RadixTwoAVX512::ColumnPacking<column_packing_type> +
+    sventt::RadixTwoAVX512::TwiddlePacking<twiddle_packing_type>>;
+
+template <class modmul_type, std::uint64_t m, std::uint64_t n,
+          std::uint64_t inverse_factor = 1,
+          sventt::TwiddleTableMode twiddle_mode =
+              sventt::TwiddleTableMode::full,
+          class column_packing_type = void, class twiddle_packing_type = void>
+using radix_four_layer = sventt::RadixFourAVX512::Layer<
+    sventt::RadixFourAVX512::ModularMultiplier<modmul_type> +
+    sventt::RadixFourAVX512::TransformLength<m> +
+    sventt::RadixFourAVX512::StageLength<n> +
+    sventt::RadixFourAVX512::InverseFactor<inverse_factor> +
+    sventt::RadixFourAVX512::TwiddleMode<twiddle_mode> +
+    sventt::RadixFourAVX512::ColumnPacking<column_packing_type> +
+    sventt::RadixFourAVX512::TwiddlePacking<twiddle_packing_type>>;
+
+template <class modmul_type, std::uint64_t m, std::uint64_t n,
+          std::uint64_t inverse_factor = 1,
+          sventt::TwiddleTableMode twiddle_mode =
+              sventt::TwiddleTableMode::full,
+          class column_packing_type = void, class twiddle_packing_type = void>
+using radix_eight_layer = sventt::RadixEightAVX512::Layer<
+    sventt::RadixEightAVX512::ModularMultiplier<modmul_type> +
+    sventt::RadixEightAVX512::TransformLength<m> +
+    sventt::RadixEightAVX512::StageLength<n> +
+    sventt::RadixEightAVX512::InverseFactor<inverse_factor> +
+    sventt::RadixEightAVX512::TwiddleMode<twiddle_mode> +
+    sventt::RadixEightAVX512::ColumnPacking<column_packing_type> +
+    sventt::RadixEightAVX512::TwiddlePacking<twiddle_packing_type>>;
+
+template <class modmul_type, std::uint64_t m, std::uint64_t n,
+          std::uint64_t inverse_factor = 1, class column_packing_type = void,
+          class twiddle_packing_type = void>
+using lazy_radix_two_layer = sventt::LazyRadixTwoAVX512::Layer<
+    sventt::LazyRadixTwoAVX512::ModularMultiplier<modmul_type> +
+    sventt::LazyRadixTwoAVX512::TransformLength<m> +
+    sventt::LazyRadixTwoAVX512::StageLength<n> +
+    sventt::LazyRadixTwoAVX512::InverseFactor<inverse_factor> +
+    sventt::LazyRadixTwoAVX512::ColumnPacking<column_packing_type> +
+    sventt::LazyRadixTwoAVX512::TwiddlePacking<twiddle_packing_type>>;
+
+template <class modmul_type, std::uint64_t m, std::uint64_t n,
+          std::uint64_t inverse_factor = 1, class column_packing_type = void,
+          class twiddle_packing_type = void>
+using lazy_radix_four_layer = sventt::LazyRadixFourAVX512::Layer<
+    sventt::LazyRadixFourAVX512::ModularMultiplier<modmul_type> +
+    sventt::LazyRadixFourAVX512::TransformLength<m> +
+    sventt::LazyRadixFourAVX512::StageLength<n> +
+    sventt::LazyRadixFourAVX512::InverseFactor<inverse_factor> +
+    sventt::LazyRadixFourAVX512::ColumnPacking<column_packing_type> +
+    sventt::LazyRadixFourAVX512::TwiddlePacking<twiddle_packing_type>>;
+
+template <class modmul_type, std::uint64_t m, std::uint64_t n,
+          std::uint64_t inverse_factor = 1, class column_packing_type = void,
+          class twiddle_packing_type = void>
+using lazy_radix_eight_layer = sventt::LazyRadixEightAVX512::Layer<
+    sventt::LazyRadixEightAVX512::ModularMultiplier<modmul_type> +
+    sventt::LazyRadixEightAVX512::TransformLength<m> +
+    sventt::LazyRadixEightAVX512::StageLength<n> +
+    sventt::LazyRadixEightAVX512::InverseFactor<inverse_factor> +
+    sventt::LazyRadixEightAVX512::ColumnPacking<column_packing_type> +
+    sventt::LazyRadixEightAVX512::TwiddlePacking<twiddle_packing_type>>;
 
 template <class modulus_type, class modmul_type, std::uint64_t m>
-using normalized_kernel = sventt::IterativeNTT<
-    modulus_type, m, sventt::RadixFourAVX512Layer<modmul_type, m, m, 1, false>,
-    sventt::RadixFourAVX512Layer<modmul_type, m, m / 4, 1, false>,
-    sventt::RadixFourAVX512Layer<modmul_type, m, m / 16, 1, true>,
-    sventt::RadixFourAVX512Layer<modmul_type, m, m / 64, m, true>>;
+using normalized_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<m> +
+    sventt::IterativeNTT::Layers<
+        radix_four_layer<modmul_type, m, m, 1,
+                         sventt::TwiddleTableMode::multiplier_only>,
+        radix_four_layer<modmul_type, m, m / 4, 1,
+                         sventt::TwiddleTableMode::multiplier_only>,
+        radix_four_layer<modmul_type, m, m / 16>,
+        radix_four_layer<modmul_type, m, m / 64, m>>>;
 
 template <class modulus_type, class modmul_type, std::uint64_t m>
-using convolution_kernel = sventt::IterativeNTT<
-    modulus_type, m, sventt::RadixFourAVX512Layer<modmul_type, m, m, 1, false>,
-    sventt::RadixFourAVX512Layer<modmul_type, m, m / 4, 1, false>,
-    sventt::RadixFourAVX512Layer<modmul_type, m, m / 16, 1, true>,
-    sventt::RadixFourAVX512Layer<
-        modmul_type, m, m / 64,
-        modulus_type::multiply(m, modmul_type::from_montgomery(UINT64_C(1))),
-        true>>;
+using convolution_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<m> +
+    sventt::IterativeNTT::Layers<
+        radix_four_layer<modmul_type, m, m, 1,
+                         sventt::TwiddleTableMode::multiplier_only>,
+        radix_four_layer<modmul_type, m, m / 4, 1,
+                         sventt::TwiddleTableMode::multiplier_only>,
+        radix_four_layer<modmul_type, m, m / 16>,
+        radix_four_layer<modmul_type, m, m / 64,
+                         modulus_type::multiply(
+                             m, modmul_type::from_montgomery(UINT64_C(1)))>>>;
 
 template <class packing_type, class modulus_type, class modmul_type>
 void verify_ntt_io_and_convolution(const std::uint64_t seed) {
@@ -50,7 +138,7 @@ void verify_ntt_io_and_convolution(const std::uint64_t seed) {
   std::vector<std::uint64_t> input(m), expected_forward(m), expected_inverse(m);
   std::ranges::generate(input, [&rng, &dist] { return dist(rng); });
 
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   ntt.compute_forward(expected_forward.data(), input.data());
   ntt.compute_inverse(expected_inverse.data(), input.data());
 
@@ -113,7 +201,7 @@ void verify_ntt_io_and_convolution(const std::uint64_t seed) {
     std::ranges::generate(b, [&rng, &dist] { return dist(rng); });
 
     using conv_kernel_type = convolution_kernel<modulus_type, modmul_type, m>;
-    const sventt::NTT<conv_kernel_type> conv_ntt{true, true, false};
+    const sventt::NTT<conv_kernel_type> conv_ntt{sventt::MemoryOption::normal};
     normal_product = a;
     std::vector<std::uint64_t> fb{b};
     conv_ntt.compute_forward(normal_product.data());
@@ -187,89 +275,105 @@ void unpack_storage(std::uint64_t *const dst, const std::byte *const src,
 
 template <class modulus_type, class modmul_type, class column_packing_type,
           class twiddle_packing_type>
-using packed_radix_two_kernel = sventt::IterativeNTT<
-    modulus_type, 64,
-    sventt::RadixTwoAVX512Layer<modmul_type, 64, 64, 1, false, true,
-                                column_packing_type, twiddle_packing_type>,
-    sventt::RadixTwoAVX512Layer<modmul_type, 64, 32, 1, true, true,
-                                column_packing_type, twiddle_packing_type>,
-    sventt::RadixTwoAVX512Layer<modmul_type, 64, 16, 1, true, true,
-                                column_packing_type, twiddle_packing_type>,
-    sventt::RadixTwoAVX512Layer<modmul_type, 64, 8, 1, true, true,
-                                column_packing_type, twiddle_packing_type>,
-    sventt::RadixTwoAVX512Layer<modmul_type, 64, 4, 1, true, true,
-                                column_packing_type, twiddle_packing_type>,
-    sventt::RadixTwoAVX512Layer<modmul_type, 64, 2, 64, true, true,
-                                column_packing_type, twiddle_packing_type>>;
+using packed_radix_two_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<64> +
+    sventt::IterativeNTT::Layers<
+        radix_two_layer<modmul_type, 64, 64, 1,
+                        sventt::TwiddleTableMode::multiplier_only,
+                        column_packing_type, twiddle_packing_type>,
+        radix_two_layer<modmul_type, 64, 32, 1, sventt::TwiddleTableMode::full,
+                        column_packing_type, twiddle_packing_type>,
+        radix_two_layer<modmul_type, 64, 16, 1, sventt::TwiddleTableMode::full,
+                        column_packing_type, twiddle_packing_type>,
+        radix_two_layer<modmul_type, 64, 8, 1, sventt::TwiddleTableMode::full,
+                        column_packing_type, twiddle_packing_type>,
+        radix_two_layer<modmul_type, 64, 4, 1, sventt::TwiddleTableMode::full,
+                        column_packing_type, twiddle_packing_type>,
+        radix_two_layer<modmul_type, 64, 2, 64, sventt::TwiddleTableMode::full,
+                        column_packing_type, twiddle_packing_type>>>;
 
 template <class modulus_type, class modmul_type, class column_packing_type,
           class twiddle_packing_type>
-using packed_radix_four_kernel = sventt::IterativeNTT<
-    modulus_type, 256,
-    sventt::RadixFourAVX512Layer<modmul_type, 256, 256, 1, false, true,
-                                 column_packing_type, twiddle_packing_type>,
-    sventt::RadixFourAVX512Layer<modmul_type, 256, 64, 1, false, true,
-                                 column_packing_type, twiddle_packing_type>,
-    sventt::RadixFourAVX512Layer<modmul_type, 256, 16, 1, true, true,
-                                 column_packing_type, twiddle_packing_type>,
-    sventt::RadixFourAVX512Layer<modmul_type, 256, 4, 256, true, true,
-                                 column_packing_type, twiddle_packing_type>>;
+using packed_radix_four_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<256> +
+    sventt::IterativeNTT::Layers<
+        radix_four_layer<modmul_type, 256, 256, 1,
+                         sventt::TwiddleTableMode::multiplier_only,
+                         column_packing_type, twiddle_packing_type>,
+        radix_four_layer<modmul_type, 256, 64, 1,
+                         sventt::TwiddleTableMode::multiplier_only,
+                         column_packing_type, twiddle_packing_type>,
+        radix_four_layer<modmul_type, 256, 16, 1,
+                         sventt::TwiddleTableMode::full, column_packing_type,
+                         twiddle_packing_type>,
+        radix_four_layer<modmul_type, 256, 4, 256,
+                         sventt::TwiddleTableMode::full, column_packing_type,
+                         twiddle_packing_type>>>;
 
 template <class modulus_type, class modmul_type, class column_packing_type,
           class twiddle_packing_type>
-using packed_radix_eight_kernel = sventt::IterativeNTT<
-    modulus_type, 512,
-    sventt::RadixEightAVX512Layer<modmul_type, 512, 512, 1, false, true,
-                                  column_packing_type, twiddle_packing_type>,
-    sventt::RadixEightAVX512Layer<modmul_type, 512, 64, 1, true, true,
-                                  column_packing_type, twiddle_packing_type>,
-    sventt::RadixEightAVX512Layer<modmul_type, 512, 8, 512, true, true,
-                                  column_packing_type, twiddle_packing_type>>;
+using packed_radix_eight_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<512> +
+    sventt::IterativeNTT::Layers<
+        radix_eight_layer<modmul_type, 512, 512, 1,
+                          sventt::TwiddleTableMode::multiplier_only,
+                          column_packing_type, twiddle_packing_type>,
+        radix_eight_layer<modmul_type, 512, 64, 1,
+                          sventt::TwiddleTableMode::full, column_packing_type,
+                          twiddle_packing_type>,
+        radix_eight_layer<modmul_type, 512, 8, 512,
+                          sventt::TwiddleTableMode::full, column_packing_type,
+                          twiddle_packing_type>>>;
 
 template <class modulus_type, class modmul_type, class column_packing_type,
           class twiddle_packing_type>
-using packed_lazy_radix_two_kernel = sventt::IterativeNTT<
-    modulus_type, 64,
-    sventt::LazyRadixTwoAVX512Layer<modmul_type, 64, 64, 1, true,
-                                    column_packing_type, twiddle_packing_type>,
-    sventt::LazyRadixTwoAVX512Layer<modmul_type, 64, 32, 1, true,
-                                    column_packing_type, twiddle_packing_type>,
-    sventt::LazyRadixTwoAVX512Layer<modmul_type, 64, 16, 1, true,
-                                    column_packing_type, twiddle_packing_type>,
-    sventt::LazyRadixTwoAVX512Layer<modmul_type, 64, 8, 1, true,
-                                    column_packing_type, twiddle_packing_type>,
-    sventt::LazyRadixTwoAVX512Layer<modmul_type, 64, 4, 1, true,
-                                    column_packing_type, twiddle_packing_type>,
-    sventt::LazyRadixTwoAVX512Layer<modmul_type, 64, 2, 64, true,
-                                    column_packing_type, twiddle_packing_type>>;
-
-template <class modulus_type, class modmul_type, class column_packing_type,
-          class twiddle_packing_type>
-using packed_lazy_radix_four_kernel = sventt::IterativeNTT<
-    modulus_type, 256,
-    sventt::LazyRadixFourAVX512Layer<modmul_type, 256, 256, 1, true,
-                                     column_packing_type, twiddle_packing_type>,
-    sventt::LazyRadixFourAVX512Layer<modmul_type, 256, 64, 1, true,
-                                     column_packing_type, twiddle_packing_type>,
-    sventt::LazyRadixFourAVX512Layer<modmul_type, 256, 16, 1, true,
-                                     column_packing_type, twiddle_packing_type>,
-    sventt::LazyRadixFourAVX512Layer<modmul_type, 256, 4, 256, true,
-                                     column_packing_type,
-                                     twiddle_packing_type>>;
-
-template <class modulus_type, class modmul_type, class column_packing_type,
-          class twiddle_packing_type>
-using packed_lazy_radix_eight_kernel =
-    sventt::IterativeNTT<modulus_type, 512,
-                         sventt::LazyRadixEightAVX512Layer<
-                             modmul_type, 512, 512, 1, true,
-                             column_packing_type, twiddle_packing_type>,
-                         sventt::LazyRadixEightAVX512Layer<
-                             modmul_type, 512, 64, 1, true, column_packing_type,
+using packed_lazy_radix_two_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<64> +
+    sventt::IterativeNTT::Layers<
+        lazy_radix_two_layer<modmul_type, 64, 64, 1, column_packing_type,
                              twiddle_packing_type>,
-                         sventt::LazyRadixEightAVX512Layer<
-                             modmul_type, 512, 8, 512, true,
-                             column_packing_type, twiddle_packing_type>>;
+        lazy_radix_two_layer<modmul_type, 64, 32, 1, column_packing_type,
+                             twiddle_packing_type>,
+        lazy_radix_two_layer<modmul_type, 64, 16, 1, column_packing_type,
+                             twiddle_packing_type>,
+        lazy_radix_two_layer<modmul_type, 64, 8, 1, column_packing_type,
+                             twiddle_packing_type>,
+        lazy_radix_two_layer<modmul_type, 64, 4, 1, column_packing_type,
+                             twiddle_packing_type>,
+        lazy_radix_two_layer<modmul_type, 64, 2, 64, column_packing_type,
+                             twiddle_packing_type>>>;
+
+template <class modulus_type, class modmul_type, class column_packing_type,
+          class twiddle_packing_type>
+using packed_lazy_radix_four_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<256> +
+    sventt::IterativeNTT::Layers<
+        lazy_radix_four_layer<modmul_type, 256, 256, 1, column_packing_type,
+                              twiddle_packing_type>,
+        lazy_radix_four_layer<modmul_type, 256, 64, 1, column_packing_type,
+                              twiddle_packing_type>,
+        lazy_radix_four_layer<modmul_type, 256, 16, 1, column_packing_type,
+                              twiddle_packing_type>,
+        lazy_radix_four_layer<modmul_type, 256, 4, 256, column_packing_type,
+                              twiddle_packing_type>>>;
+
+template <class modulus_type, class modmul_type, class column_packing_type,
+          class twiddle_packing_type>
+using packed_lazy_radix_eight_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<512> +
+    sventt::IterativeNTT::Layers<
+        lazy_radix_eight_layer<modmul_type, 512, 512, 1, column_packing_type,
+                               twiddle_packing_type>,
+        lazy_radix_eight_layer<modmul_type, 512, 64, 1, column_packing_type,
+                               twiddle_packing_type>,
+        lazy_radix_eight_layer<modmul_type, 512, 8, 512, column_packing_type,
+                               twiddle_packing_type>>>;
 
 template <class plain_kernel_type, class packed_kernel_type,
           class column_packing_type>
@@ -283,11 +387,11 @@ void verify_packed_layers(const std::uint64_t seed) {
   std::vector<std::uint64_t> input(m), expected_forward(m), expected_inverse(m);
   std::ranges::generate(input, [&rng, &dist] { return dist(rng); });
 
-  const sventt::NTT<plain_kernel_type> plain_ntt{true, true, false};
+  const sventt::NTT<plain_kernel_type> plain_ntt{sventt::MemoryOption::normal};
   plain_ntt.compute_forward(expected_forward.data(), input.data());
   plain_ntt.compute_inverse(expected_inverse.data(), input.data());
 
-  const sventt::NTT<packed_kernel_type> ntt{true, true, false};
+  const sventt::NTT<packed_kernel_type> ntt{sventt::MemoryOption::normal};
 
   std::vector<std::byte> packed_input(
       packed_storage_bytes<column_packing_type>(m));
@@ -412,7 +516,9 @@ TEST(Packing56AVX512, PackedRadixFourData48Twiddle56) {
 
 TEST(Packing56AVX512, PackedLazyRadixFourBoth) {
   verify_packed_lazy_radix_four_layers<
-      modulus_52_type, sventt::LazyPAdic64AVX512IFMA<modulus_52_type>,
+      modulus_52_type,
+      sventt::LazyPAdic64AVX512IFMA::Layer<
+          sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_52_type>>,
       sventt::Packing56AVX512, sventt::Packing56AVX512>(906);
 }
 
@@ -448,7 +554,9 @@ TEST(Packing56AVX512, PackedRadixTwoData48Twiddle56) {
 
 TEST(Packing56AVX512, PackedLazyRadixTwoBoth) {
   verify_packed_lazy_radix_two_layers<
-      modulus_52_type, sventt::LazyPAdic64AVX512IFMA<modulus_52_type>,
+      modulus_52_type,
+      sventt::LazyPAdic64AVX512IFMA::Layer<
+          sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_52_type>>,
       sventt::Packing56AVX512, sventt::Packing56AVX512>(916);
 }
 
@@ -484,7 +592,9 @@ TEST(Packing56AVX512, PackedRadixEightData48Twiddle56) {
 
 TEST(Packing56AVX512, PackedLazyRadixEightBoth) {
   verify_packed_lazy_radix_eight_layers<
-      modulus_52_type, sventt::LazyPAdic64AVX512IFMA<modulus_52_type>,
+      modulus_52_type,
+      sventt::LazyPAdic64AVX512IFMA::Layer<
+          sventt::LazyPAdic64AVX512IFMA::ModulusType<modulus_52_type>>,
       sventt::Packing56AVX512, sventt::Packing56AVX512>(926);
 }
 

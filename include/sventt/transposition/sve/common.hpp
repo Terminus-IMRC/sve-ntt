@@ -469,7 +469,9 @@ inline void transpose_in_place_sve_row(std::uint64_t *const dst,
   }
 }
 
-template <bool parallel = true>
+enum class Parallelism { serial, parallel };
+
+template <Parallelism parallelism = Parallelism::parallel>
 inline void transpose_in_place_sve(std::uint64_t *const dst,
                                    const std::uint64_t dim) {
   if (dim % cntd != 0) {
@@ -479,7 +481,7 @@ inline void transpose_in_place_sve(std::uint64_t *const dst,
 
   if constexpr (cntd != 2 && cntd != 4 && cntd != 8) {
     throw std::invalid_argument{"Unsupported SVE vector length"};
-  } else if constexpr (parallel) {
+  } else if constexpr (parallelism == Parallelism::parallel) {
 #pragma omp for
     for (std::uint64_t i = 0; i < dim; i += cntd) {
       transpose_in_place_sve_row(dst, dim, i);

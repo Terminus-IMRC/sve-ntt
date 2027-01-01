@@ -16,7 +16,9 @@
 namespace {
 
 constexpr std::uint64_t modulus_value{UINT64_C(0x3a00'0000'0000'0001)};
-using modulus_type = sventt::Modulus<modulus_value, 3>;
+using modulus_type =
+    sventt::Modulus::Layer<sventt::Modulus::ModulusValue<modulus_value> +
+                           sventt::Modulus::Generator<3>>;
 
 std::uint64_t add_mod(const std::uint64_t a, const std::uint64_t b) {
   const std::uint64_t c{a + b};
@@ -57,27 +59,44 @@ using scalar_padic = sventt::PAdic64Scalar<modulus_type>;
 constexpr std::uint64_t scalar_m{std::uint64_t{1} << 10};
 
 template <std::uint64_t inner_factor>
-using scalar_column_kernel = sventt::IterativeNTT<
-    modulus_type, std::uint64_t{64},
-    sventt::RadixEightScalarLayer<scalar_padic, std::uint64_t{64},
-                                  std::uint64_t{64}>,
-    sventt::RadixEightScalarLayer<scalar_fixed_point, std::uint64_t{64},
-                                  std::uint64_t{8}, inner_factor>>;
+using scalar_column_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{64}> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixEightScalar::Layer<
+            sventt::RadixEightScalar::ModularMultiplier<scalar_padic> +
+            sventt::RadixEightScalar::TransformLength<std::uint64_t{64}> +
+            sventt::RadixEightScalar::StageLength<std::uint64_t{64}>>,
+        sventt::RadixEightScalar::Layer<
+            sventt::RadixEightScalar::ModularMultiplier<scalar_fixed_point> +
+            sventt::RadixEightScalar::TransformLength<std::uint64_t{64}> +
+            sventt::RadixEightScalar::StageLength<std::uint64_t{8}> +
+            sventt::RadixEightScalar::InverseFactor<inner_factor>>>>;
 
-using scalar_row_kernel = sventt::IterativeNTT<
-    modulus_type, std::uint64_t{16},
-    sventt::RadixFourScalarLayer<scalar_fixed_point, std::uint64_t{16},
-                                 std::uint64_t{16}>,
-    sventt::RadixFourScalarLayer<scalar_padic, std::uint64_t{16},
-                                 std::uint64_t{4}>>;
+using scalar_row_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{16}> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixFourScalar::Layer<
+            sventt::RadixFourScalar::ModularMultiplier<scalar_fixed_point> +
+            sventt::RadixFourScalar::TransformLength<std::uint64_t{16}> +
+            sventt::RadixFourScalar::StageLength<std::uint64_t{16}>>,
+        sventt::RadixFourScalar::Layer<
+            sventt::RadixFourScalar::ModularMultiplier<scalar_padic> +
+            sventt::RadixFourScalar::TransformLength<std::uint64_t{16}> +
+            sventt::RadixFourScalar::StageLength<std::uint64_t{4}>>>>;
 
 template <std::uint64_t inner_factor, std::uint64_t generic_factor>
-using scalar_kernel = sventt::RecursiveNTT<
-    modulus_type, scalar_m,
-    sventt::GenericScalarLayer<scalar_padic, scalar_m,
-                               scalar_column_kernel<inner_factor>,
-                               generic_factor>,
-    scalar_row_kernel, true>;
+using scalar_kernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<scalar_m> +
+    sventt::RecursiveNTT::OuterLayer<sventt::GenericScalar::Layer<
+        sventt::GenericScalar::ModularMultiplier<scalar_padic> +
+        sventt::GenericScalar::TransformLength<scalar_m> +
+        sventt::GenericScalar::InnerKernel<scalar_column_kernel<inner_factor>> +
+        sventt::GenericScalar::InverseFactor<generic_factor>>> +
+    sventt::RecursiveNTT::InnerKernel<scalar_row_kernel> +
+    sventt::RecursiveNTT::SeparateTwiddle>;
 
 constexpr std::uint64_t scalar_montgomery_factor{
     modulus_type::multiply(scalar_m, scalar_padic::to_montgomery(1))};
@@ -85,12 +104,15 @@ constexpr std::uint64_t scalar_normal_product_factor{
     modulus_type::multiply(scalar_m, scalar_padic::from_montgomery(1))};
 
 template <std::uint64_t inner_factor, std::uint64_t generic_factor>
-using scalar_kernel_no_separate_twiddle = sventt::RecursiveNTT<
-    modulus_type, scalar_m,
-    sventt::GenericScalarLayer<scalar_padic, scalar_m,
-                               scalar_column_kernel<inner_factor>,
-                               generic_factor>,
-    scalar_row_kernel, false>;
+using scalar_kernel_no_separate_twiddle = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<scalar_m> +
+    sventt::RecursiveNTT::OuterLayer<sventt::GenericScalar::Layer<
+        sventt::GenericScalar::ModularMultiplier<scalar_padic> +
+        sventt::GenericScalar::TransformLength<scalar_m> +
+        sventt::GenericScalar::InnerKernel<scalar_column_kernel<inner_factor>> +
+        sventt::GenericScalar::InverseFactor<generic_factor>>> +
+    sventt::RecursiveNTT::InnerKernel<scalar_row_kernel>>;
 
 void expect_mod_equal(const std::vector<std::uint64_t> &actual,
                       const std::vector<std::uint64_t> &expected) {
@@ -103,7 +125,7 @@ void expect_mod_equal(const std::vector<std::uint64_t> &actual,
 template <class kernel_type>
 void check_kernel_round_trip(const std::uint64_t seed) {
   constexpr std::uint64_t m{kernel_type::get_m()};
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   const std::vector<std::uint64_t> input{random_vector(m, seed)};
 
   std::vector<std::uint64_t> spectrum(m), result(m);
@@ -135,7 +157,7 @@ reference_convolution(const std::vector<std::uint64_t> &a,
 
 template <class kernel_type>
 void check_scalar_montgomery_round_trip(const std::uint64_t seed) {
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   const std::vector<std::uint64_t> input{
       random_vector(kernel_type::get_m(), seed)};
   std::vector<std::uint64_t> montgomery(input.size());
@@ -151,7 +173,7 @@ void check_scalar_montgomery_round_trip(const std::uint64_t seed) {
 
 TEST(InverseFusion, ScalarGenericRoundTrip) {
   using kernel_type = scalar_kernel<1, scalar_m>;
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   const std::vector<std::uint64_t> input{random_vector(scalar_m, 1)};
 
   std::vector<std::uint64_t> spectrum(scalar_m), result(scalar_m);
@@ -167,7 +189,7 @@ TEST(InverseFusion, ScalarGenericRoundTrip) {
 
 TEST(InverseFusion, ScalarGenericMontgomeryRoundTrip) {
   using kernel_type = scalar_kernel<1, scalar_montgomery_factor>;
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   const std::vector<std::uint64_t> input{random_vector(scalar_m, 2)};
 
   std::vector<std::uint64_t> montgomery(scalar_m);
@@ -183,7 +205,7 @@ TEST(InverseFusion, ScalarGenericMontgomeryRoundTrip) {
 
 TEST(InverseFusion, ScalarGenericSeparateTwiddleFalse) {
   using kernel_type = scalar_kernel_no_separate_twiddle<1, scalar_m>;
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   const std::vector<std::uint64_t> input{random_vector(scalar_m, 14)};
   std::vector<std::uint64_t> spectrum(scalar_m), result(scalar_m);
   ntt.compute_forward(spectrum.data(), input.data());
@@ -194,32 +216,53 @@ TEST(InverseFusion, ScalarGenericSeparateTwiddleFalse) {
 TEST(InverseFusion, ScalarRadixRepresentation) {
   constexpr std::uint64_t radix_two_factor{
       modulus_type::multiply(std::uint64_t{4}, scalar_padic::to_montgomery(1))};
-  using radix_two_kernel = sventt::IterativeNTT<
-      modulus_type, std::uint64_t{4},
-      sventt::RadixTwoScalarLayer<scalar_padic, std::uint64_t{4},
-                                  std::uint64_t{4}>,
-      sventt::RadixTwoScalarLayer<scalar_padic, std::uint64_t{4},
-                                  std::uint64_t{2}, radix_two_factor>>;
+  using radix_two_kernel = sventt::IterativeNTT::Layer<
+      sventt::IterativeNTT::ModulusType<modulus_type> +
+      sventt::IterativeNTT::TransformLength<std::uint64_t{4}> +
+      sventt::IterativeNTT::Layers<
+          sventt::RadixTwoScalar::Layer<
+              sventt::RadixTwoScalar::ModularMultiplier<scalar_padic> +
+              sventt::RadixTwoScalar::TransformLength<std::uint64_t{4}> +
+              sventt::RadixTwoScalar::StageLength<std::uint64_t{4}>>,
+          sventt::RadixTwoScalar::Layer<
+              sventt::RadixTwoScalar::ModularMultiplier<scalar_padic> +
+              sventt::RadixTwoScalar::TransformLength<std::uint64_t{4}> +
+              sventt::RadixTwoScalar::StageLength<std::uint64_t{2}> +
+              sventt::RadixTwoScalar::InverseFactor<radix_two_factor>>>>;
   check_scalar_montgomery_round_trip<radix_two_kernel>(15);
 
   constexpr std::uint64_t radix_four_factor{modulus_type::multiply(
       std::uint64_t{16}, scalar_padic::to_montgomery(1))};
-  using radix_four_kernel = sventt::IterativeNTT<
-      modulus_type, std::uint64_t{16},
-      sventt::RadixFourScalarLayer<scalar_padic, std::uint64_t{16},
-                                   std::uint64_t{16}>,
-      sventt::RadixFourScalarLayer<scalar_padic, std::uint64_t{16},
-                                   std::uint64_t{4}, radix_four_factor>>;
+  using radix_four_kernel = sventt::IterativeNTT::Layer<
+      sventt::IterativeNTT::ModulusType<modulus_type> +
+      sventt::IterativeNTT::TransformLength<std::uint64_t{16}> +
+      sventt::IterativeNTT::Layers<
+          sventt::RadixFourScalar::Layer<
+              sventt::RadixFourScalar::ModularMultiplier<scalar_padic> +
+              sventt::RadixFourScalar::TransformLength<std::uint64_t{16}> +
+              sventt::RadixFourScalar::StageLength<std::uint64_t{16}>>,
+          sventt::RadixFourScalar::Layer<
+              sventt::RadixFourScalar::ModularMultiplier<scalar_padic> +
+              sventt::RadixFourScalar::TransformLength<std::uint64_t{16}> +
+              sventt::RadixFourScalar::StageLength<std::uint64_t{4}> +
+              sventt::RadixFourScalar::InverseFactor<radix_four_factor>>>>;
   check_scalar_montgomery_round_trip<radix_four_kernel>(16);
 
   constexpr std::uint64_t radix_eight_factor{modulus_type::multiply(
       std::uint64_t{64}, scalar_padic::to_montgomery(1))};
-  using radix_eight_kernel = sventt::IterativeNTT<
-      modulus_type, std::uint64_t{64},
-      sventt::RadixEightScalarLayer<scalar_padic, std::uint64_t{64},
-                                    std::uint64_t{64}>,
-      sventt::RadixEightScalarLayer<scalar_padic, std::uint64_t{64},
-                                    std::uint64_t{8}, radix_eight_factor>>;
+  using radix_eight_kernel = sventt::IterativeNTT::Layer<
+      sventt::IterativeNTT::ModulusType<modulus_type> +
+      sventt::IterativeNTT::TransformLength<std::uint64_t{64}> +
+      sventt::IterativeNTT::Layers<
+          sventt::RadixEightScalar::Layer<
+              sventt::RadixEightScalar::ModularMultiplier<scalar_padic> +
+              sventt::RadixEightScalar::TransformLength<std::uint64_t{64}> +
+              sventt::RadixEightScalar::StageLength<std::uint64_t{64}>>,
+          sventt::RadixEightScalar::Layer<
+              sventt::RadixEightScalar::ModularMultiplier<scalar_padic> +
+              sventt::RadixEightScalar::TransformLength<std::uint64_t{64}> +
+              sventt::RadixEightScalar::StageLength<std::uint64_t{8}> +
+              sventt::RadixEightScalar::InverseFactor<radix_eight_factor>>>>;
   check_scalar_montgomery_round_trip<radix_eight_kernel>(17);
 }
 
@@ -230,7 +273,7 @@ TEST(InverseFusion, ScalarConvolutionRepresentation) {
 
   {
     using kernel_type = scalar_kernel<1, scalar_m>;
-    const sventt::NTT<kernel_type> ntt{true, true, false};
+    const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
     std::vector<std::uint64_t> fa{a}, fb{b};
     ntt.compute_forward(fa.data());
     ntt.compute_forward(fb.data());
@@ -245,7 +288,7 @@ TEST(InverseFusion, ScalarConvolutionRepresentation) {
 
   {
     using kernel_type = scalar_kernel<1, scalar_normal_product_factor>;
-    const sventt::NTT<kernel_type> ntt{true, true, false};
+    const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
     std::vector<std::uint64_t> fa{a}, fb{b};
     ntt.compute_forward(fa.data());
     ntt.compute_forward(fb.data());
@@ -271,48 +314,93 @@ constexpr std::uint64_t avx2_m{std::uint64_t{1} << 11};
 constexpr std::uint64_t avx2_column_m{std::uint64_t{1} << 6};
 
 template <class modmul_type, std::uint64_t inner_factor>
-using avx2_column_kernel = sventt::IterativeNTT<
-    modulus_type, avx2_column_m,
-    sventt::RadixEightAVX2Layer<modmul_type, avx2_column_m, avx2_column_m>,
-    sventt::RadixEightAVX2Layer<modmul_type, avx2_column_m, std::uint64_t{8},
-                                inner_factor>>;
+using avx2_column_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<avx2_column_m> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixEightAVX2::Layer<
+            sventt::RadixEightAVX2::ModularMultiplier<modmul_type> +
+            sventt::RadixEightAVX2::TransformLength<avx2_column_m> +
+            sventt::RadixEightAVX2::StageLength<avx2_column_m>>,
+        sventt::RadixEightAVX2::Layer<
+            sventt::RadixEightAVX2::ModularMultiplier<modmul_type> +
+            sventt::RadixEightAVX2::TransformLength<avx2_column_m> +
+            sventt::RadixEightAVX2::StageLength<std::uint64_t{8}> +
+            sventt::RadixEightAVX2::InverseFactor<inner_factor>>>>;
 
 template <class modmul_type>
-using avx2_row_kernel =
-    sventt::IterativeNTT<modulus_type, std::uint64_t{32},
-                         sventt::RadixEightAVX2Layer<
-                             modmul_type, std::uint64_t{32}, std::uint64_t{32}>,
-                         sventt::RadixFourAVX2Layer<
-                             modmul_type, std::uint64_t{32}, std::uint64_t{4}>>;
+using avx2_row_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{32}> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixEightAVX2::Layer<
+            sventt::RadixEightAVX2::ModularMultiplier<modmul_type> +
+            sventt::RadixEightAVX2::TransformLength<std::uint64_t{32}> +
+            sventt::RadixEightAVX2::StageLength<std::uint64_t{32}>>,
+        sventt::RadixFourAVX2::Layer<
+            sventt::RadixFourAVX2::ModularMultiplier<modmul_type> +
+            sventt::RadixFourAVX2::TransformLength<std::uint64_t{32}> +
+            sventt::RadixFourAVX2::StageLength<std::uint64_t{4}>>>>;
 
 template <class modmul_type, std::uint64_t generic_factor>
-using avx2_generic_kernel = sventt::RecursiveNTT<
-    modulus_type, avx2_m,
-    sventt::GenericAVX2Layer<
-        modmul_type, avx2_m, avx2_column_kernel<modmul_type, 1>, 8, 2,
-        sventt::TransposeParallelAVX2InRegister<8, 8>, false, generic_factor>,
-    avx2_row_kernel<modmul_type>, true>;
+using avx2_generic_kernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<avx2_m> +
+    sventt::RecursiveNTT::OuterLayer<sventt::GenericAVX2::Layer<
+        sventt::GenericAVX2::ModularMultiplier<modmul_type> +
+        sventt::GenericAVX2::TransformLength<avx2_m> +
+        sventt::GenericAVX2::InnerKernel<avx2_column_kernel<modmul_type, 1>> +
+        sventt::GenericAVX2::BufferPadding<8> +
+        sventt::GenericAVX2::UnrollAmount<2> +
+        sventt::GenericAVX2::Transposition<
+            sventt::TransposeParallelAVX2InRegister::Layer<
+                sventt::TransposeParallelAVX2InRegister::BlockRows<8> +
+                sventt::TransposeParallelAVX2InRegister::BlockCols<8>>> +
+        sventt::GenericAVX2::InverseFactor<generic_factor>>> +
+    sventt::RecursiveNTT::InnerKernel<avx2_row_kernel<modmul_type>> +
+    sventt::RecursiveNTT::SeparateTwiddle>;
 
 template <class modmul_type, std::uint64_t generic_factor>
-using avx2_blocked_kernel = sventt::RecursiveNTT<
-    modulus_type, avx2_m,
-    sventt::BlockedGenericAVX2Layer<
-        modmul_type, avx2_m, avx2_column_kernel<modmul_type, 1>, 8, 2, 16,
-        sventt::TransposeAVX2InRegister<8, 8>, generic_factor>,
-    avx2_row_kernel<modmul_type>, true>;
+using avx2_blocked_kernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<avx2_m> +
+    sventt::RecursiveNTT::OuterLayer<sventt::BlockedGenericAVX2::Layer<
+        sventt::BlockedGenericAVX2::ModularMultiplier<modmul_type> +
+        sventt::BlockedGenericAVX2::TransformLength<avx2_m> +
+        sventt::BlockedGenericAVX2::InnerKernel<
+            avx2_column_kernel<modmul_type, 1>> +
+        sventt::BlockedGenericAVX2::BlockPadding<8> +
+        sventt::BlockedGenericAVX2::UnrollAmount<2> +
+        sventt::BlockedGenericAVX2::BlockRows<16> +
+        sventt::BlockedGenericAVX2::Transposition<
+            sventt::TransposeAVX2InRegister::Layer<
+                sventt::TransposeAVX2InRegister::BlockRows<8> +
+                sventt::TransposeAVX2InRegister::BlockCols<8>>> +
+        sventt::BlockedGenericAVX2::InverseFactor<generic_factor>>> +
+    sventt::RecursiveNTT::InnerKernel<avx2_row_kernel<modmul_type>> +
+    sventt::RecursiveNTT::SeparateTwiddle>;
 
 template <class modmul_type, std::uint64_t generic_factor>
-using avx2_generic_kernel_no_separate_twiddle = sventt::RecursiveNTT<
-    modulus_type, avx2_m,
-    sventt::GenericAVX2Layer<
-        modmul_type, avx2_m, avx2_column_kernel<modmul_type, 1>, 8, 2,
-        sventt::TransposeParallelAVX2InRegister<8, 8>, false, generic_factor>,
-    avx2_row_kernel<modmul_type>, false>;
+using avx2_generic_kernel_no_separate_twiddle = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<avx2_m> +
+    sventt::RecursiveNTT::OuterLayer<sventt::GenericAVX2::Layer<
+        sventt::GenericAVX2::ModularMultiplier<modmul_type> +
+        sventt::GenericAVX2::TransformLength<avx2_m> +
+        sventt::GenericAVX2::InnerKernel<avx2_column_kernel<modmul_type, 1>> +
+        sventt::GenericAVX2::BufferPadding<8> +
+        sventt::GenericAVX2::UnrollAmount<2> +
+        sventt::GenericAVX2::Transposition<
+            sventt::TransposeParallelAVX2InRegister::Layer<
+                sventt::TransposeParallelAVX2InRegister::BlockRows<8> +
+                sventt::TransposeParallelAVX2InRegister::BlockCols<8>>> +
+        sventt::GenericAVX2::InverseFactor<generic_factor>>> +
+    sventt::RecursiveNTT::InnerKernel<avx2_row_kernel<modmul_type>>>;
 
 template <class kernel_type>
 void check_avx2_montgomery_round_trip(const std::uint64_t seed) {
   constexpr std::uint64_t m{kernel_type::get_m()};
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   const std::vector<std::uint64_t> input{random_vector(m, seed)};
   std::vector<std::uint64_t> montgomery(m);
   for (std::size_t i{}; i < m; i += 4) {
@@ -328,7 +416,7 @@ void check_avx2_montgomery_round_trip(const std::uint64_t seed) {
 
 template <class kernel_type>
 void check_generic_round_trip(const std::uint64_t seed) {
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   const std::vector<std::uint64_t> input{random_vector(avx2_m, seed)};
 
   std::vector<std::uint64_t> spectrum(avx2_m), result(avx2_m);
@@ -362,36 +450,61 @@ TEST(InverseFusion, AVX2GenericSeparateTwiddleFalse) {
 TEST(InverseFusion, AVX2RadixRepresentation) {
   constexpr std::uint64_t radix_two_factor{modulus_type::multiply(
       std::uint64_t{16}, avx2_padic_friendly::to_montgomery(1))};
-  using radix_two_kernel = sventt::IterativeNTT<
-      modulus_type, std::uint64_t{16},
-      sventt::RadixTwoAVX2Layer<avx2_padic_friendly, std::uint64_t{16},
-                                std::uint64_t{16}>,
-      sventt::RadixTwoAVX2Layer<avx2_padic_friendly, std::uint64_t{16},
-                                std::uint64_t{8}>,
-      sventt::RadixTwoAVX2Layer<avx2_padic_friendly, std::uint64_t{16},
-                                std::uint64_t{4}>,
-      sventt::RadixTwoAVX2Layer<avx2_padic_friendly, std::uint64_t{16},
-                                std::uint64_t{2}, radix_two_factor>>;
+  using radix_two_kernel = sventt::IterativeNTT::Layer<
+      sventt::IterativeNTT::ModulusType<modulus_type> +
+      sventt::IterativeNTT::TransformLength<std::uint64_t{16}> +
+      sventt::IterativeNTT::Layers<
+          sventt::RadixTwoAVX2::Layer<
+              sventt::RadixTwoAVX2::ModularMultiplier<avx2_padic_friendly> +
+              sventt::RadixTwoAVX2::TransformLength<std::uint64_t{16}> +
+              sventt::RadixTwoAVX2::StageLength<std::uint64_t{16}>>,
+          sventt::RadixTwoAVX2::Layer<
+              sventt::RadixTwoAVX2::ModularMultiplier<avx2_padic_friendly> +
+              sventt::RadixTwoAVX2::TransformLength<std::uint64_t{16}> +
+              sventt::RadixTwoAVX2::StageLength<std::uint64_t{8}>>,
+          sventt::RadixTwoAVX2::Layer<
+              sventt::RadixTwoAVX2::ModularMultiplier<avx2_padic_friendly> +
+              sventt::RadixTwoAVX2::TransformLength<std::uint64_t{16}> +
+              sventt::RadixTwoAVX2::StageLength<std::uint64_t{4}>>,
+          sventt::RadixTwoAVX2::Layer<
+              sventt::RadixTwoAVX2::ModularMultiplier<avx2_padic_friendly> +
+              sventt::RadixTwoAVX2::TransformLength<std::uint64_t{16}> +
+              sventt::RadixTwoAVX2::StageLength<std::uint64_t{2}> +
+              sventt::RadixTwoAVX2::InverseFactor<radix_two_factor>>>>;
   check_avx2_montgomery_round_trip<radix_two_kernel>(19);
 
   constexpr std::uint64_t radix_four_factor{modulus_type::multiply(
       std::uint64_t{16}, avx2_padic_friendly::to_montgomery(1))};
-  using radix_four_kernel = sventt::IterativeNTT<
-      modulus_type, std::uint64_t{16},
-      sventt::RadixFourAVX2Layer<avx2_padic_friendly, std::uint64_t{16},
-                                 std::uint64_t{16}>,
-      sventt::RadixFourAVX2Layer<avx2_padic_friendly, std::uint64_t{16},
-                                 std::uint64_t{4}, radix_four_factor>>;
+  using radix_four_kernel = sventt::IterativeNTT::Layer<
+      sventt::IterativeNTT::ModulusType<modulus_type> +
+      sventt::IterativeNTT::TransformLength<std::uint64_t{16}> +
+      sventt::IterativeNTT::Layers<
+          sventt::RadixFourAVX2::Layer<
+              sventt::RadixFourAVX2::ModularMultiplier<avx2_padic_friendly> +
+              sventt::RadixFourAVX2::TransformLength<std::uint64_t{16}> +
+              sventt::RadixFourAVX2::StageLength<std::uint64_t{16}>>,
+          sventt::RadixFourAVX2::Layer<
+              sventt::RadixFourAVX2::ModularMultiplier<avx2_padic_friendly> +
+              sventt::RadixFourAVX2::TransformLength<std::uint64_t{16}> +
+              sventt::RadixFourAVX2::StageLength<std::uint64_t{4}> +
+              sventt::RadixFourAVX2::InverseFactor<radix_four_factor>>>>;
   check_avx2_montgomery_round_trip<radix_four_kernel>(20);
 
   constexpr std::uint64_t radix_eight_factor{modulus_type::multiply(
       std::uint64_t{64}, avx2_padic_friendly::to_montgomery(1))};
-  using radix_eight_kernel = sventt::IterativeNTT<
-      modulus_type, std::uint64_t{64},
-      sventt::RadixEightAVX2Layer<avx2_padic_friendly, std::uint64_t{64},
-                                  std::uint64_t{64}>,
-      sventt::RadixEightAVX2Layer<avx2_padic_friendly, std::uint64_t{64},
-                                  std::uint64_t{8}, radix_eight_factor>>;
+  using radix_eight_kernel = sventt::IterativeNTT::Layer<
+      sventt::IterativeNTT::ModulusType<modulus_type> +
+      sventt::IterativeNTT::TransformLength<std::uint64_t{64}> +
+      sventt::IterativeNTT::Layers<
+          sventt::RadixEightAVX2::Layer<
+              sventt::RadixEightAVX2::ModularMultiplier<avx2_padic_friendly> +
+              sventt::RadixEightAVX2::TransformLength<std::uint64_t{64}> +
+              sventt::RadixEightAVX2::StageLength<std::uint64_t{64}>>,
+          sventt::RadixEightAVX2::Layer<
+              sventt::RadixEightAVX2::ModularMultiplier<avx2_padic_friendly> +
+              sventt::RadixEightAVX2::TransformLength<std::uint64_t{64}> +
+              sventt::RadixEightAVX2::StageLength<std::uint64_t{8}> +
+              sventt::RadixEightAVX2::InverseFactor<radix_eight_factor>>>>;
   check_avx2_montgomery_round_trip<radix_eight_kernel>(21);
 }
 
@@ -431,7 +544,7 @@ template <class kernel_type>
 void check_convolution(const std::vector<std::uint64_t> &a,
                        const std::vector<std::uint64_t> &b,
                        const std::vector<std::uint64_t> &expected) {
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   std::vector<std::uint64_t> fa{a}, fb{b};
   ntt.compute_forward(fa.data());
   ntt.compute_forward(fb.data());
@@ -462,7 +575,7 @@ TEST(InverseFusion, AVX2Convolution) {
   constexpr std::uint64_t montgomery_factor{
       modulus_type::multiply(avx2_m, avx2_padic_friendly::to_montgomery(1))};
   const sventt::NTT<avx2_generic_kernel<avx2_padic_friendly, montgomery_factor>>
-      ntt{true, true, false};
+      ntt{sventt::MemoryOption::normal};
   const std::size_t padded{(avx2_m + 3) / 4 * 4};
   std::vector<std::uint64_t> fa(padded), fb(padded);
   std::copy(a.begin(), a.end(), fa.begin());
@@ -502,42 +615,77 @@ constexpr std::uint64_t avx512_normal_product_factor{
     modulus_type::multiply(avx512_m, avx512_padic::from_montgomery(1))};
 
 template <class modmul_type, std::uint64_t inner_factor>
-using avx512_column_kernel = sventt::IterativeNTT<
-    modulus_type, avx512_column_m,
-    sventt::RadixEightAVX512Layer<modmul_type, avx512_column_m,
-                                  avx512_column_m>,
-    sventt::RadixEightAVX512Layer<modmul_type, avx512_column_m,
-                                  std::uint64_t{8}, inner_factor>>;
+using avx512_column_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<avx512_column_m> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixEightAVX512::Layer<
+            sventt::RadixEightAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixEightAVX512::TransformLength<avx512_column_m> +
+            sventt::RadixEightAVX512::StageLength<avx512_column_m>>,
+        sventt::RadixEightAVX512::Layer<
+            sventt::RadixEightAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixEightAVX512::TransformLength<avx512_column_m> +
+            sventt::RadixEightAVX512::StageLength<std::uint64_t{8}> +
+            sventt::RadixEightAVX512::InverseFactor<inner_factor>>>>;
 
 template <class modmul_type>
-using avx512_row_kernel =
-    sventt::IterativeNTT<modulus_type, std::uint64_t{64},
-                         sventt::RadixEightAVX512Layer<
-                             modmul_type, std::uint64_t{64}, std::uint64_t{64}>,
-                         sventt::RadixEightAVX512Layer<
-                             modmul_type, std::uint64_t{64}, std::uint64_t{8}>>;
+using avx512_row_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{64}> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixEightAVX512::Layer<
+            sventt::RadixEightAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixEightAVX512::TransformLength<std::uint64_t{64}> +
+            sventt::RadixEightAVX512::StageLength<std::uint64_t{64}>>,
+        sventt::RadixEightAVX512::Layer<
+            sventt::RadixEightAVX512::ModularMultiplier<modmul_type> +
+            sventt::RadixEightAVX512::TransformLength<std::uint64_t{64}> +
+            sventt::RadixEightAVX512::StageLength<std::uint64_t{8}>>>>;
 
 template <class modmul_type, std::uint64_t generic_factor>
-using avx512_generic_kernel = sventt::RecursiveNTT<
-    modulus_type, avx512_m,
-    sventt::GenericAVX512Layer<modmul_type, avx512_m,
-                               avx512_column_kernel<modmul_type, 1>, 8, 2,
-                               sventt::TransposeParallelAVX512InRegister<8, 64>,
-                               false, generic_factor>,
-    avx512_row_kernel<modmul_type>, true>;
+using avx512_generic_kernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<avx512_m> +
+    sventt::RecursiveNTT::OuterLayer<sventt::GenericAVX512::Layer<
+        sventt::GenericAVX512::ModularMultiplier<modmul_type> +
+        sventt::GenericAVX512::TransformLength<avx512_m> +
+        sventt::GenericAVX512::InnerKernel<
+            avx512_column_kernel<modmul_type, 1>> +
+        sventt::GenericAVX512::BufferPadding<8> +
+        sventt::GenericAVX512::UnrollAmount<2> +
+        sventt::GenericAVX512::Transposition<
+            sventt::TransposeParallelAVX512InRegister::Layer<
+                sventt::TransposeParallelAVX512InRegister::BlockRows<8> +
+                sventt::TransposeParallelAVX512InRegister::BlockCols<64>>> +
+        sventt::GenericAVX512::InverseFactor<generic_factor>>> +
+    sventt::RecursiveNTT::InnerKernel<avx512_row_kernel<modmul_type>> +
+    sventt::RecursiveNTT::SeparateTwiddle>;
 
 template <class modmul_type, std::uint64_t generic_factor>
-using avx512_blocked_kernel = sventt::RecursiveNTT<
-    modulus_type, avx512_m,
-    sventt::BlockedGenericAVX512Layer<
-        modmul_type, avx512_m, avx512_column_kernel<modmul_type, 1>, 8, 2, 64,
-        sventt::TransposeAVX512InRegister<8, 64>, generic_factor>,
-    avx512_row_kernel<modmul_type>, true>;
+using avx512_blocked_kernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<avx512_m> +
+    sventt::RecursiveNTT::OuterLayer<sventt::BlockedGenericAVX512::Layer<
+        sventt::BlockedGenericAVX512::ModularMultiplier<modmul_type> +
+        sventt::BlockedGenericAVX512::TransformLength<avx512_m> +
+        sventt::BlockedGenericAVX512::InnerKernel<
+            avx512_column_kernel<modmul_type, 1>> +
+        sventt::BlockedGenericAVX512::BlockPadding<8> +
+        sventt::BlockedGenericAVX512::UnrollAmount<2> +
+        sventt::BlockedGenericAVX512::BlockRows<64> +
+        sventt::BlockedGenericAVX512::Transposition<
+            sventt::TransposeAVX512InRegister::Layer<
+                sventt::TransposeAVX512InRegister::BlockRows<8> +
+                sventt::TransposeAVX512InRegister::BlockCols<64>>> +
+        sventt::BlockedGenericAVX512::InverseFactor<generic_factor>>> +
+    sventt::RecursiveNTT::InnerKernel<avx512_row_kernel<modmul_type>> +
+    sventt::RecursiveNTT::SeparateTwiddle>;
 
 template <class kernel_type>
 void check_avx512_montgomery_round_trip(const std::uint64_t seed) {
   constexpr std::uint64_t m{kernel_type::get_m()};
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   const std::vector<std::uint64_t> input{random_vector(m, seed)};
   std::vector<std::uint64_t> montgomery(m);
   for (std::size_t i{}; i < m; i += 8) {
@@ -576,7 +724,7 @@ template <class kernel_type, bool montgomery>
 void check_avx512_convolution(const std::vector<std::uint64_t> &a,
                               const std::vector<std::uint64_t> &b,
                               const std::vector<std::uint64_t> &expected) {
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   std::vector<std::uint64_t> fa{a}, fb{b};
   if constexpr (montgomery) {
     for (std::size_t i{}; i < avx512_m; i += 8) {
@@ -655,40 +803,76 @@ constexpr std::uint64_t asimd_normal_product_factor{
     modulus_type::multiply(asimd_m, asimd_padic::from_montgomery(1))};
 
 template <class modmul_type, std::uint64_t inner_factor>
-using asimd_column_kernel = sventt::IterativeNTT<
-    modulus_type, asimd_column_m,
-    sventt::RadixEightASIMDLayer<modmul_type, asimd_column_m, asimd_column_m>,
-    sventt::RadixEightASIMDLayer<modmul_type, asimd_column_m, std::uint64_t{8},
-                                 inner_factor>>;
+using asimd_column_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<asimd_column_m> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixEightASIMD::Layer<
+            sventt::RadixEightASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixEightASIMD::TransformLength<asimd_column_m> +
+            sventt::RadixEightASIMD::StageLength<asimd_column_m>>,
+        sventt::RadixEightASIMD::Layer<
+            sventt::RadixEightASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixEightASIMD::TransformLength<asimd_column_m> +
+            sventt::RadixEightASIMD::StageLength<std::uint64_t{8}> +
+            sventt::RadixEightASIMD::InverseFactor<inner_factor>>>>;
 
 template <class modmul_type>
-using asimd_row_kernel =
-    sventt::IterativeNTT<modulus_type, std::uint64_t{64},
-                         sventt::RadixEightASIMDLayer<
-                             modmul_type, std::uint64_t{64}, std::uint64_t{64}>,
-                         sventt::RadixEightASIMDLayer<
-                             modmul_type, std::uint64_t{64}, std::uint64_t{8}>>;
+using asimd_row_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{64}> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixEightASIMD::Layer<
+            sventt::RadixEightASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixEightASIMD::TransformLength<std::uint64_t{64}> +
+            sventt::RadixEightASIMD::StageLength<std::uint64_t{64}>>,
+        sventt::RadixEightASIMD::Layer<
+            sventt::RadixEightASIMD::ModularMultiplier<modmul_type> +
+            sventt::RadixEightASIMD::TransformLength<std::uint64_t{64}> +
+            sventt::RadixEightASIMD::StageLength<std::uint64_t{8}>>>>;
 
 template <class modmul_type, std::uint64_t generic_factor>
-using asimd_generic_kernel = sventt::RecursiveNTT<
-    modulus_type, asimd_m,
-    sventt::GenericASIMDLayer<
-        modmul_type, asimd_m, asimd_column_kernel<modmul_type, 1>, 8, 2,
-        sventt::TransposeParallelASIMDInRegister<8, 64>, false, generic_factor>,
-    asimd_row_kernel<modmul_type>, true>;
+using asimd_generic_kernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<asimd_m> +
+    sventt::RecursiveNTT::OuterLayer<sventt::GenericASIMD::Layer<
+        sventt::GenericASIMD::ModularMultiplier<modmul_type> +
+        sventt::GenericASIMD::TransformLength<asimd_m> +
+        sventt::GenericASIMD::InnerKernel<asimd_column_kernel<modmul_type, 1>> +
+        sventt::GenericASIMD::BufferPadding<8> +
+        sventt::GenericASIMD::UnrollAmount<2> +
+        sventt::GenericASIMD::Transposition<
+            sventt::TransposeParallelASIMDInRegister::Layer<
+                sventt::TransposeParallelASIMDInRegister::BlockRows<8> +
+                sventt::TransposeParallelASIMDInRegister::BlockCols<64>>> +
+        sventt::GenericASIMD::InverseFactor<generic_factor>>> +
+    sventt::RecursiveNTT::InnerKernel<asimd_row_kernel<modmul_type>> +
+    sventt::RecursiveNTT::SeparateTwiddle>;
 
 template <class modmul_type, std::uint64_t generic_factor>
-using asimd_blocked_kernel = sventt::RecursiveNTT<
-    modulus_type, asimd_m,
-    sventt::BlockedGenericASIMDLayer<
-        modmul_type, asimd_m, asimd_column_kernel<modmul_type, 1>, 8, 2, 64,
-        sventt::TransposeASIMDInRegister<8, 64>, generic_factor>,
-    asimd_row_kernel<modmul_type>, true>;
+using asimd_blocked_kernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<asimd_m> +
+    sventt::RecursiveNTT::OuterLayer<sventt::BlockedGenericASIMD::Layer<
+        sventt::BlockedGenericASIMD::ModularMultiplier<modmul_type> +
+        sventt::BlockedGenericASIMD::TransformLength<asimd_m> +
+        sventt::BlockedGenericASIMD::InnerKernel<
+            asimd_column_kernel<modmul_type, 1>> +
+        sventt::BlockedGenericASIMD::BlockPadding<8> +
+        sventt::BlockedGenericASIMD::UnrollAmount<2> +
+        sventt::BlockedGenericASIMD::BlockRows<64> +
+        sventt::BlockedGenericASIMD::Transposition<
+            sventt::TransposeASIMDInRegister::Layer<
+                sventt::TransposeASIMDInRegister::BlockRows<8> +
+                sventt::TransposeASIMDInRegister::BlockCols<64>>> +
+        sventt::BlockedGenericASIMD::InverseFactor<generic_factor>>> +
+    sventt::RecursiveNTT::InnerKernel<asimd_row_kernel<modmul_type>> +
+    sventt::RecursiveNTT::SeparateTwiddle>;
 
 template <class kernel_type>
 void check_asimd_montgomery_round_trip(const std::uint64_t seed) {
   constexpr std::uint64_t m{kernel_type::get_m()};
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   const std::vector<std::uint64_t> input{random_vector(m, seed)};
   std::vector<std::uint64_t> montgomery(m);
   for (std::size_t i{}; i < m; i += 2) {
@@ -727,7 +911,7 @@ template <class kernel_type, bool montgomery>
 void check_asimd_convolution(const std::vector<std::uint64_t> &a,
                              const std::vector<std::uint64_t> &b,
                              const std::vector<std::uint64_t> &expected) {
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   std::vector<std::uint64_t> fa{a}, fb{b};
   if constexpr (montgomery) {
     for (std::size_t i{}; i < asimd_m; i += 2) {
@@ -803,38 +987,75 @@ constexpr std::uint64_t sve_normal_product_factor{
     modulus_type::multiply(sve_m, sve_padic::from_montgomery(1))};
 
 template <std::uint64_t inner_factor>
-using sve_column_kernel = sventt::IterativeNTT<
-    modulus_type, sve_column_m,
-    sventt::RadixEightSVELayer<sve_padic, sve_column_m, sve_column_m>,
-    sventt::RadixEightSVELayer<sve_padic, sve_column_m, std::uint64_t{8},
-                               inner_factor>>;
+using sve_column_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<sve_column_m> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixEightSVE::Layer<
+            sventt::RadixEightSVE::ModularMultiplier<sve_padic> +
+            sventt::RadixEightSVE::TransformLength<sve_column_m> +
+            sventt::RadixEightSVE::StageLength<sve_column_m>>,
+        sventt::RadixEightSVE::Layer<
+            sventt::RadixEightSVE::ModularMultiplier<sve_padic> +
+            sventt::RadixEightSVE::TransformLength<sve_column_m> +
+            sventt::RadixEightSVE::StageLength<std::uint64_t{8}> +
+            sventt::RadixEightSVE::InverseFactor<inner_factor>>>>;
 
-using sve_row_kernel = sventt::IterativeNTT<
-    modulus_type, std::uint64_t{64},
-    sventt::RadixEightSVELayer<sve_padic, std::uint64_t{64}, std::uint64_t{64}>,
-    sventt::RadixEightSVELayer<sve_padic, std::uint64_t{64}, std::uint64_t{8}>>;
+using sve_row_kernel = sventt::IterativeNTT::Layer<
+    sventt::IterativeNTT::ModulusType<modulus_type> +
+    sventt::IterativeNTT::TransformLength<std::uint64_t{64}> +
+    sventt::IterativeNTT::Layers<
+        sventt::RadixEightSVE::Layer<
+            sventt::RadixEightSVE::ModularMultiplier<sve_padic> +
+            sventt::RadixEightSVE::TransformLength<std::uint64_t{64}> +
+            sventt::RadixEightSVE::StageLength<std::uint64_t{64}>>,
+        sventt::RadixEightSVE::Layer<
+            sventt::RadixEightSVE::ModularMultiplier<sve_padic> +
+            sventt::RadixEightSVE::TransformLength<std::uint64_t{64}> +
+            sventt::RadixEightSVE::StageLength<std::uint64_t{8}>>>>;
 
 template <std::uint64_t generic_factor>
-using sve_generic_kernel = sventt::RecursiveNTT<
-    modulus_type, sve_m,
-    sventt::GenericSVELayer<sve_padic, sve_m, sve_column_kernel<1>, 8, 2,
-                            sventt::TransposeParallelSVEInRegister<8, 64>,
-                            false, generic_factor>,
-    sve_row_kernel, true>;
+using sve_generic_kernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<sve_m> +
+    sventt::RecursiveNTT::OuterLayer<sventt::GenericSVE::Layer<
+        sventt::GenericSVE::ModularMultiplier<sve_padic> +
+        sventt::GenericSVE::TransformLength<sve_m> +
+        sventt::GenericSVE::InnerKernel<sve_column_kernel<1>> +
+        sventt::GenericSVE::BufferPadding<8> +
+        sventt::GenericSVE::UnrollAmount<2> +
+        sventt::GenericSVE::Transposition<
+            sventt::TransposeParallelSVEInRegister::Layer<
+                sventt::TransposeParallelSVEInRegister::BlockRows<8> +
+                sventt::TransposeParallelSVEInRegister::BlockCols<64>>> +
+        sventt::GenericSVE::InverseFactor<generic_factor>>> +
+    sventt::RecursiveNTT::InnerKernel<sve_row_kernel> +
+    sventt::RecursiveNTT::SeparateTwiddle>;
 
 template <std::uint64_t generic_factor>
-using sve_blocked_kernel = sventt::RecursiveNTT<
-    modulus_type, sve_m,
-    sventt::BlockedGenericSVELayer<sve_padic, sve_m, sve_column_kernel<1>, 8, 2,
-                                   64, sventt::TransposeSVEInRegister<8, 64>,
-                                   generic_factor>,
-    sve_row_kernel, true>;
+using sve_blocked_kernel = sventt::RecursiveNTT::Layer<
+    sventt::RecursiveNTT::ModulusType<modulus_type> +
+    sventt::RecursiveNTT::TransformLength<sve_m> +
+    sventt::RecursiveNTT::OuterLayer<sventt::BlockedGenericSVE::Layer<
+        sventt::BlockedGenericSVE::ModularMultiplier<sve_padic> +
+        sventt::BlockedGenericSVE::TransformLength<sve_m> +
+        sventt::BlockedGenericSVE::InnerKernel<sve_column_kernel<1>> +
+        sventt::BlockedGenericSVE::BlockPadding<8> +
+        sventt::BlockedGenericSVE::UnrollAmount<2> +
+        sventt::BlockedGenericSVE::BlockRows<64> +
+        sventt::BlockedGenericSVE::Transposition<
+            sventt::TransposeSVEInRegister::Layer<
+                sventt::TransposeSVEInRegister::BlockRows<8> +
+                sventt::TransposeSVEInRegister::BlockCols<64>>> +
+        sventt::BlockedGenericSVE::InverseFactor<generic_factor>>> +
+    sventt::RecursiveNTT::InnerKernel<sve_row_kernel> +
+    sventt::RecursiveNTT::SeparateTwiddle>;
 
 template <class kernel_type>
 void check_sve_montgomery_round_trip(const std::uint64_t seed) {
   constexpr std::uint64_t m{kernel_type::get_m()};
   constexpr std::uint64_t cntd{sventt::cntd};
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   const std::vector<std::uint64_t> input{random_vector(m, seed)};
   std::vector<std::uint64_t> montgomery(m);
   const svbool_t ptrue{svptrue_b8()};
@@ -879,7 +1100,7 @@ void check_sve_convolution(const std::vector<std::uint64_t> &a,
                            const std::vector<std::uint64_t> &b,
                            const std::vector<std::uint64_t> &expected) {
   constexpr std::uint64_t cntd{sventt::cntd};
-  const sventt::NTT<kernel_type> ntt{true, true, false};
+  const sventt::NTT<kernel_type> ntt{sventt::MemoryOption::normal};
   const svbool_t ptrue{svptrue_b8()};
   std::vector<std::uint64_t> fa{a}, fb{b};
   if constexpr (montgomery) {
@@ -912,8 +1133,12 @@ TEST(InverseFusion, SVEBlockedRoundTrip) {
 }
 
 TEST(InverseFusion, SVERepresentationConversion) {
-  using modulus_63_type = sventt::Modulus<UINT64_C(0x7fff'ffff'ffff'ffe9), 3>;
-  using modulus_64_type = sventt::Modulus<UINT64_C(0xffff'fc6e'8000'0001), 3>;
+  using modulus_63_type = sventt::Modulus::Layer<
+      sventt::Modulus::ModulusValue<UINT64_C(0x7fff'ffff'ffff'ffe9)> +
+      sventt::Modulus::Generator<3>>;
+  using modulus_64_type = sventt::Modulus::Layer<
+      sventt::Modulus::ModulusValue<UINT64_C(0xffff'fc6e'8000'0001)> +
+      sventt::Modulus::Generator<3>>;
 
   std::vector<std::uint64_t> values{0, 1, 2, modulus_value - 1};
   const std::vector<std::uint64_t> random{random_vector(32, 55)};

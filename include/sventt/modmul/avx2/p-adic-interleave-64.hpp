@@ -9,6 +9,7 @@
 
 #include "sventt/common/avx2.hpp"
 #include "sventt/modmul/avx2/modular.hpp"
+#include "sventt/options.hpp"
 
 namespace sventt {
 
@@ -51,9 +52,8 @@ public:
     return bp;
   }
 
-  template <bool do_correction = true>
+  template <PrecomputeMode = PrecomputeMode::exact>
   static __m256i precompute(const __m256i b) noexcept {
-    (void)do_correction;
     return b;
   }
 

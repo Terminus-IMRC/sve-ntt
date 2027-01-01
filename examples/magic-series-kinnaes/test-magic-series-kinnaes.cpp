@@ -20,48 +20,72 @@ template <typename modulus_type> class ModulusFixture : public testing::Test {};
 using ModulusTypes = ::testing::Types<
     /* Order 100 with 64-bit moduli. */
     std::tuple<std::integral_constant<std::uint64_t, 100>,
-               sventt::Modulus<UINT64_C(0xfffffffffeca467f), UINT64_C(5)>,
+               sventt::Modulus::Layer<
+                   sventt::Modulus::ModulusValue<UINT64_C(0xfffffffffeca467f)> +
+                   sventt::Modulus::Generator<UINT64_C(5)>>,
                std::integral_constant<std::uint64_t, 495017>>,
     std::tuple<std::integral_constant<std::uint64_t, 100>,
-               sventt::Modulus<UINT64_C(0xfffffffffe05e355), UINT64_C(6)>,
+               sventt::Modulus::Layer<
+                   sventt::Modulus::ModulusValue<UINT64_C(0xfffffffffe05e355)> +
+                   sventt::Modulus::Generator<UINT64_C(6)>>,
                std::integral_constant<std::uint64_t, 495017>>,
 
     /* Order 100 with 63-bit moduli. */
     std::tuple<std::integral_constant<std::uint64_t, 100>,
-               sventt::Modulus<UINT64_C(0x7ffffffffed59fb5), UINT64_C(2)>,
+               sventt::Modulus::Layer<
+                   sventt::Modulus::ModulusValue<UINT64_C(0x7ffffffffed59fb5)> +
+                   sventt::Modulus::Generator<UINT64_C(2)>>,
                std::integral_constant<std::uint64_t, 495017>>,
     std::tuple<std::integral_constant<std::uint64_t, 100>,
-               sventt::Modulus<UINT64_C(0x7ffffffffcc4e37f), UINT64_C(13)>,
+               sventt::Modulus::Layer<
+                   sventt::Modulus::ModulusValue<UINT64_C(0x7ffffffffcc4e37f)> +
+                   sventt::Modulus::Generator<UINT64_C(13)>>,
                std::integral_constant<std::uint64_t, 495017>>,
 
     /* Order 100 with 62-bit moduli. */
     std::tuple<std::integral_constant<std::uint64_t, 100>,
-               sventt::Modulus<UINT64_C(0x3fffffffff4c9937), UINT64_C(5)>,
+               sventt::Modulus::Layer<
+                   sventt::Modulus::ModulusValue<UINT64_C(0x3fffffffff4c9937)> +
+                   sventt::Modulus::Generator<UINT64_C(5)>>,
                std::integral_constant<std::uint64_t, 495017>>,
     std::tuple<std::integral_constant<std::uint64_t, 100>,
-               sventt::Modulus<UINT64_C(0x3fffffffff102bef), UINT64_C(3)>,
+               sventt::Modulus::Layer<
+                   sventt::Modulus::ModulusValue<UINT64_C(0x3fffffffff102bef)> +
+                   sventt::Modulus::Generator<UINT64_C(3)>>,
                std::integral_constant<std::uint64_t, 495017>>,
 
     /* Order 100 with 61-bit moduli. */
     std::tuple<std::integral_constant<std::uint64_t, 100>,
-               sventt::Modulus<UINT64_C(0x1ffffffffff962df), UINT64_C(7)>,
+               sventt::Modulus::Layer<
+                   sventt::Modulus::ModulusValue<UINT64_C(0x1ffffffffff962df)> +
+                   sventt::Modulus::Generator<UINT64_C(7)>>,
                std::integral_constant<std::uint64_t, 495017>>,
     std::tuple<std::integral_constant<std::uint64_t, 100>,
-               sventt::Modulus<UINT64_C(0x1fffffffffdb2c3b), UINT64_C(2)>,
+               sventt::Modulus::Layer<
+                   sventt::Modulus::ModulusValue<UINT64_C(0x1fffffffffdb2c3b)> +
+                   sventt::Modulus::Generator<UINT64_C(2)>>,
                std::integral_constant<std::uint64_t, 495017>>,
 
     /* Order 101 with 64-bit to 61-bit moduli. */
     std::tuple<std::integral_constant<std::uint64_t, 101>,
-               sventt::Modulus<UINT64_C(0xfffffffffe023ec1), UINT64_C(11)>,
+               sventt::Modulus::Layer<
+                   sventt::Modulus::ModulusValue<UINT64_C(0xfffffffffe023ec1)> +
+                   sventt::Modulus::Generator<UINT64_C(11)>>,
                std::integral_constant<std::uint64_t, 510053>>,
     std::tuple<std::integral_constant<std::uint64_t, 101>,
-               sventt::Modulus<UINT64_C(0x7ffffffffd0f0621), UINT64_C(3)>,
+               sventt::Modulus::Layer<
+                   sventt::Modulus::ModulusValue<UINT64_C(0x7ffffffffd0f0621)> +
+                   sventt::Modulus::Generator<UINT64_C(3)>>,
                std::integral_constant<std::uint64_t, 510053>>,
     std::tuple<std::integral_constant<std::uint64_t, 101>,
-               sventt::Modulus<UINT64_C(0x3ffffffffec5c639), UINT64_C(21)>,
+               sventt::Modulus::Layer<
+                   sventt::Modulus::ModulusValue<UINT64_C(0x3ffffffffec5c639)> +
+                   sventt::Modulus::Generator<UINT64_C(21)>>,
                std::integral_constant<std::uint64_t, 510053>>,
     std::tuple<std::integral_constant<std::uint64_t, 101>,
-               sventt::Modulus<UINT64_C(0x1ffffffffdce2e99), UINT64_C(3)>,
+               sventt::Modulus::Layer<
+                   sventt::Modulus::ModulusValue<UINT64_C(0x1ffffffffdce2e99)> +
+                   sventt::Modulus::Generator<UINT64_C(3)>>,
                std::integral_constant<std::uint64_t, 510053>>>;
 
 TYPED_TEST_SUITE(ModulusFixture, ModulusTypes);
