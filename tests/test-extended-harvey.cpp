@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright © 2025 Yukimasa Sugizaki
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <random>
@@ -30,21 +31,24 @@ void verify_scalar_modmul(const std::uint64_t seed) {
   constexpr std::uint64_t N{modulus_type::get_modulus()};
   constexpr std::uint64_t two_N{N * 2};
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist_two_N{UINT64_C(0),
+                                                          two_N - 1};
+  std::uniform_int_distribution<std::uint64_t> dist_N{UINT64_C(0), N - 1};
   constexpr std::array<std::uint64_t, 8> boundaries{0,     1, 2,     N - 2,
                                                     N - 1, N, N + 1, two_N - 1};
 
   for (std::uint64_t i{}; i < 2000; ++i) {
     const std::uint64_t t1{(i < boundaries.size()) ? boundaries[i]
-                                                   : rng() % two_N};
+                                                   : dist_two_N(rng)};
     const std::uint64_t t2{(i < boundaries.size())
                                ? boundaries[boundaries.size() - 1 - i]
-                               : rng() % two_N};
+                               : dist_two_N(rng)};
     const std::uint64_t w1{(i < boundaries.size()) ? boundaries[i] % N
-                                                   : rng() % N};
+                                                   : dist_N(rng)};
     const std::uint64_t w2{(i < boundaries.size())
                                ? boundaries[boundaries.size() - 1 - i] % N
-                               : rng() % N};
+                               : dist_N(rng)};
     const std::uint64_t wp1{modmul_type::precompute(w1)};
     const std::uint64_t wp2{modmul_type::precompute(w2)};
 
@@ -91,25 +95,30 @@ template <class modmul_type> void verify_avx2_modmul(const std::uint64_t seed) {
   constexpr std::uint64_t N{modulus_type::get_modulus()};
   constexpr std::uint64_t two_N{N * 2};
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist_two_N{UINT64_C(0),
+                                                          two_N - 1};
+  std::uniform_int_distribution<std::uint64_t> dist_N{UINT64_C(0), N - 1};
   constexpr std::array<std::uint64_t, 8> boundaries{0,     1, 2,     N - 2,
                                                     N - 1, N, N + 1, two_N - 1};
 
   for (std::uint64_t i{}; i < 1000; ++i) {
     std::array<std::uint64_t, 4> t1, t2, w1, w2;
-    for (std::uint64_t lane{}; lane < 4; ++lane) {
-      if (i < boundaries.size()) {
+    if (i < boundaries.size()) {
+      for (std::uint64_t lane{}; lane < 4; ++lane) {
         const std::uint64_t index{(i + lane) % boundaries.size()};
         t1[lane] = boundaries[index];
         t2[lane] = boundaries[boundaries.size() - 1 - index];
         w1[lane] = boundaries[index] % N;
         w2[lane] = boundaries[boundaries.size() - 1 - index] % N;
-      } else {
-        t1[lane] = rng() % two_N;
-        t2[lane] = rng() % two_N;
-        w1[lane] = rng() % N;
-        w2[lane] = rng() % N;
       }
+    } else {
+      std::ranges::generate(t1,
+                            [&rng, &dist_two_N] { return dist_two_N(rng); });
+      std::ranges::generate(t2,
+                            [&rng, &dist_two_N] { return dist_two_N(rng); });
+      std::ranges::generate(w1, [&rng, &dist_N] { return dist_N(rng); });
+      std::ranges::generate(w2, [&rng, &dist_N] { return dist_N(rng); });
     }
 
     const __m256i vt1{make_vector(t1)};
@@ -164,25 +173,30 @@ void verify_packed_modmul(const std::uint64_t seed,
   constexpr std::uint64_t N{modulus_type::get_modulus()};
   constexpr std::uint64_t two_N{N * 2};
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist_two_N{UINT64_C(0),
+                                                          two_N - 1};
+  std::uniform_int_distribution<std::uint64_t> dist_N{UINT64_C(0), N - 1};
   constexpr std::array<std::uint64_t, 8> boundaries{0,     1, 2,     N - 2,
                                                     N - 1, N, N + 1, two_N - 1};
 
   for (std::uint64_t i{}; i < 500; ++i) {
     std::array<std::uint64_t, 8> t1{}, t2{}, w1{}, w2{};
-    for (std::uint64_t lane{}; lane < num_lanes; ++lane) {
-      if (i < boundaries.size()) {
+    if (i < boundaries.size()) {
+      for (std::uint64_t lane{}; lane < num_lanes; ++lane) {
         const std::uint64_t index{(i + lane) % boundaries.size()};
         t1[lane] = boundaries[index];
         t2[lane] = boundaries[boundaries.size() - 1 - index];
         w1[lane] = boundaries[index] % N;
         w2[lane] = boundaries[boundaries.size() - 1 - index] % N;
-      } else {
-        t1[lane] = rng() % two_N;
-        t2[lane] = rng() % two_N;
-        w1[lane] = rng() % N;
-        w2[lane] = rng() % N;
       }
+    } else {
+      std::ranges::generate(t1,
+                            [&rng, &dist_two_N] { return dist_two_N(rng); });
+      std::ranges::generate(t2,
+                            [&rng, &dist_two_N] { return dist_two_N(rng); });
+      std::ranges::generate(w1, [&rng, &dist_N] { return dist_N(rng); });
+      std::ranges::generate(w2, [&rng, &dist_N] { return dist_N(rng); });
     }
 
     const auto vt1{make(t1)};

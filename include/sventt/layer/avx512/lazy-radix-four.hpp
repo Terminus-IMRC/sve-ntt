@@ -11,7 +11,7 @@
 
 namespace sventt {
 
-struct LazyRadixFourAVX512 : option::LazyRadixVectorMixin {
+struct LazyRadixFourAVX512 : option::AVX512RadixVectorMixin {
   template <auto Options = OptionSet{}>
   class Layer
       : public RadixFourAVX512::Layer<

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright © 2026 Yukimasa Sugizaki
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cstdint>
@@ -50,12 +51,10 @@ template <class kernel_type> void verify_transform() {
       sventt::lazy::get_default_bound<modulus_type>()};
   constexpr std::uint64_t step{bound * N};
 
-  std::mt19937_64 rng{m};
-  std::uniform_int_distribution<std::uint64_t> dist{std::uint64_t{}, N - 1};
+  std::default_random_engine rng{m};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
   std::vector<std::uint64_t> src(m), dst(m), dst_inverse(m), work(m);
-  for (auto &x : src) {
-    x = dist(rng);
-  }
+  std::ranges::generate(src, [&rng, &dist] { return dist(rng); });
   work = src;
 
   const NTTReference reference{m, N, modulus_type::get_generator()};
@@ -123,15 +122,21 @@ template <class modmul_type> void verify_avx512_modmul() {
                                 ? static_cast<std::uint64_t>(max_a_wide)
                                 : UINT64_MAX};
 
-  std::mt19937_64 rng{N};
+  std::default_random_engine rng{N};
+  std::uniform_int_distribution<std::uint64_t> dist_a{UINT64_C(0), max_a};
+  std::uniform_int_distribution<std::uint64_t> dist_b{UINT64_C(0), N - 1};
   for (std::uint64_t i{}; i < UINT64_C(200); ++i) {
     alignas(64) std::array<std::uint64_t, 8> as, bs, bps;
+    std::ranges::generate(as, [&rng, &dist_a] { return dist_a(rng); });
+    std::ranges::generate(bs, [&rng, &dist_b] { return dist_b(rng); });
+    if (i == 0) {
+      as[0] = 0;
+      as[1] = max_a;
+      as[2] = bound * N - 1;
+      bs.fill(N - 1);
+      bs[0] = 0;
+    }
     for (std::uint64_t lane{}; lane < 8; ++lane) {
-      as[lane] = (i == 0 && lane == 0)   ? 0
-                 : (i == 0 && lane == 1) ? max_a
-                 : (i == 0 && lane == 2) ? bound * N - 1
-                                         : rng() % (max_a + 1);
-      bs[lane] = (i == 0) ? (lane == 0 ? 0 : N - 1) : rng() % N;
       bps[lane] = modmul_type::precompute(bs[lane]);
     }
     const __m512i va{sventt::avx512::load(as.data())};
@@ -169,15 +174,20 @@ template <class modmul_type> void verify_avx512_butterflies() {
   constexpr std::uint64_t step{bound * N};
   const std::uint64_t rm1{modmul_type::from_montgomery(UINT64_C(1))};
 
-  std::mt19937_64 rng{N + 1};
+  std::default_random_engine rng{N + 1};
+  std::uniform_int_distribution<std::uint64_t> dist_step{UINT64_C(0), step - 1};
+  std::uniform_int_distribution<std::uint64_t> dist_N{UINT64_C(0), N - 1};
   for (std::uint64_t i{}; i < UINT64_C(80); ++i) {
     alignas(64) std::array<std::uint64_t, 8> x0s, x1s, ws, w0s, w1s;
-    for (std::uint64_t lane{}; lane < 8; ++lane) {
-      x0s[lane] = (i == 0) ? step - 1 : rng() % step;
-      x1s[lane] = (i == 0) ? 0 : rng() % step;
-      ws[lane] = (i == 0) ? N - 1 : rng() % N;
-      w0s[lane] = rng() % N;
-      w1s[lane] = rng() % N;
+    std::ranges::generate(x0s, [&rng, &dist_step] { return dist_step(rng); });
+    std::ranges::generate(x1s, [&rng, &dist_step] { return dist_step(rng); });
+    std::ranges::generate(ws, [&rng, &dist_N] { return dist_N(rng); });
+    std::ranges::generate(w0s, [&rng, &dist_N] { return dist_N(rng); });
+    std::ranges::generate(w1s, [&rng, &dist_N] { return dist_N(rng); });
+    if (i == 0) {
+      x0s.fill(step - 1);
+      x1s.fill(0);
+      ws.fill(N - 1);
     }
     const __m512i w{sventt::avx512::load(ws.data())};
     const __m512i wp{modmul_type::precompute(w)};
@@ -496,15 +506,21 @@ template <class modmul_type> void verify_sve_modmul() {
   const std::uint64_t lanes{svcntd()};
   ASSERT_LE(lanes, UINT64_C(8));
 
-  std::mt19937_64 rng{N};
+  std::default_random_engine rng{N};
+  std::uniform_int_distribution<std::uint64_t> dist_a{UINT64_C(0), max_a};
+  std::uniform_int_distribution<std::uint64_t> dist_b{UINT64_C(0), N - 1};
   for (std::uint64_t i{}; i < UINT64_C(200); ++i) {
     alignas(64) std::array<std::uint64_t, 8> as{}, bs{}, bps{};
+    std::ranges::generate(as, [&rng, &dist_a] { return dist_a(rng); });
+    std::ranges::generate(bs, [&rng, &dist_b] { return dist_b(rng); });
+    if (i == 0) {
+      as[0] = 0;
+      as[1] = max_a;
+      as[2] = bound * N - 1;
+      bs.fill(N - 1);
+      bs[0] = 0;
+    }
     for (std::uint64_t lane{}; lane < lanes; ++lane) {
-      as[lane] = (i == 0 && lane == 0)   ? 0
-                 : (i == 0 && lane == 1) ? max_a
-                 : (i == 0 && lane == 2) ? bound * N - 1
-                                         : rng() % (max_a + 1);
-      bs[lane] = (i == 0) ? (lane == 0 ? 0 : N - 1) : rng() % N;
       bps[lane] = modmul_type::precompute(bs[lane]);
     }
     const svuint64_t va{svld1(svptrue_b8(), as.data())};
@@ -544,15 +560,20 @@ template <class modmul_type> void verify_sve_butterflies() {
   const std::uint64_t lanes{svcntd()};
   ASSERT_LE(lanes, UINT64_C(8));
 
-  std::mt19937_64 rng{N + 1};
+  std::default_random_engine rng{N + 1};
+  std::uniform_int_distribution<std::uint64_t> dist_step{UINT64_C(0), step - 1};
+  std::uniform_int_distribution<std::uint64_t> dist_N{UINT64_C(0), N - 1};
   for (std::uint64_t i{}; i < UINT64_C(80); ++i) {
     alignas(64) std::array<std::uint64_t, 8> x0s{}, x1s{}, ws{}, w0s{}, w1s{};
-    for (std::uint64_t lane{}; lane < lanes; ++lane) {
-      x0s[lane] = (i == 0) ? step - 1 : rng() % step;
-      x1s[lane] = (i == 0) ? 0 : rng() % step;
-      ws[lane] = (i == 0) ? N - 1 : rng() % N;
-      w0s[lane] = rng() % N;
-      w1s[lane] = rng() % N;
+    std::ranges::generate(x0s, [&rng, &dist_step] { return dist_step(rng); });
+    std::ranges::generate(x1s, [&rng, &dist_step] { return dist_step(rng); });
+    std::ranges::generate(ws, [&rng, &dist_N] { return dist_N(rng); });
+    std::ranges::generate(w0s, [&rng, &dist_N] { return dist_N(rng); });
+    std::ranges::generate(w1s, [&rng, &dist_N] { return dist_N(rng); });
+    if (i == 0) {
+      x0s.fill(step - 1);
+      x1s.fill(0);
+      ws.fill(N - 1);
     }
     const svuint64_t w{svld1(svptrue_b8(), ws.data())};
     const svuint64_t wp{modmul_type::precompute(w)};
@@ -858,15 +879,22 @@ template <class modmul_type> void verify_asimd_modmul() {
                                 ? static_cast<std::uint64_t>(max_a_wide)
                                 : UINT64_MAX};
 
-  std::mt19937_64 rng{N};
+  std::default_random_engine rng{N};
+  std::uniform_int_distribution<std::uint64_t> dist_a{UINT64_C(0), max_a};
+  std::uniform_int_distribution<std::uint64_t> dist_b{UINT64_C(0), N - 1};
   for (std::uint64_t i{}; i < UINT64_C(500); ++i) {
     alignas(16) std::array<std::uint64_t, 2> as, bs, bps;
+    std::ranges::generate(as, [&rng, &dist_a] { return dist_a(rng); });
+    std::ranges::generate(bs, [&rng, &dist_b] { return dist_b(rng); });
+    if (i == 0) {
+      as[0] = 0;
+      as[1] = max_a;
+      bs.fill(N - 1);
+      bs[0] = 0;
+    } else if (i == 1) {
+      as[0] = bound * N - 1;
+    }
     for (std::uint64_t lane{}; lane < 2; ++lane) {
-      as[lane] = (i == 0 && lane == 0)   ? 0
-                 : (i == 0 && lane == 1) ? max_a
-                 : (i == 1 && lane == 0) ? bound * N - 1
-                                         : rng() % (max_a + 1);
-      bs[lane] = (i == 0) ? (lane == 0 ? 0 : N - 1) : rng() % N;
       bps[lane] = modmul_type::precompute(bs[lane]);
     }
     const uint64x2_t va{sventt::asimd::load(as.data())};
@@ -904,15 +932,20 @@ template <class modmul_type> void verify_asimd_butterflies() {
   constexpr std::uint64_t step{bound * N};
   const std::uint64_t rm1{modmul_type::from_montgomery(UINT64_C(1))};
 
-  std::mt19937_64 rng{N + 1};
+  std::default_random_engine rng{N + 1};
+  std::uniform_int_distribution<std::uint64_t> dist_step{UINT64_C(0), step - 1};
+  std::uniform_int_distribution<std::uint64_t> dist_N{UINT64_C(0), N - 1};
   for (std::uint64_t i{}; i < UINT64_C(200); ++i) {
     alignas(16) std::array<std::uint64_t, 2> x0s, x1s, ws, w0s, w1s;
-    for (std::uint64_t lane{}; lane < 2; ++lane) {
-      x0s[lane] = (i == 0) ? step - 1 : rng() % step;
-      x1s[lane] = (i == 0) ? 0 : rng() % step;
-      ws[lane] = (i == 0) ? N - 1 : rng() % N;
-      w0s[lane] = rng() % N;
-      w1s[lane] = rng() % N;
+    std::ranges::generate(x0s, [&rng, &dist_step] { return dist_step(rng); });
+    std::ranges::generate(x1s, [&rng, &dist_step] { return dist_step(rng); });
+    std::ranges::generate(ws, [&rng, &dist_N] { return dist_N(rng); });
+    std::ranges::generate(w0s, [&rng, &dist_N] { return dist_N(rng); });
+    std::ranges::generate(w1s, [&rng, &dist_N] { return dist_N(rng); });
+    if (i == 0) {
+      x0s.fill(step - 1);
+      x1s.fill(0);
+      ws.fill(N - 1);
     }
     const uint64x2_t w{sventt::asimd::load(ws.data())};
     const uint64x2_t wp{modmul_type::precompute(w)};

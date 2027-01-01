@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright © 2026 Yukimasa Sugizaki
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cstdint>
@@ -89,7 +90,8 @@ void verify_scalar_modmul(const std::uint64_t seed) {
   using modulus_type = typename modmul_type::modulus_type;
   constexpr std::uint64_t N{modulus_type::get_modulus()};
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
   constexpr std::array<std::uint64_t, 8> boundary_values{
       0, 1, 2, N - 2, N - 1, N / 2, N / 3, N - 3};
 
@@ -115,7 +117,7 @@ void verify_scalar_modmul(const std::uint64_t seed) {
     check(b);
   }
   for (std::uint64_t i{}; i < UINT64_C(200); ++i) {
-    check(rng() % N);
+    check(dist(rng));
   }
 }
 
@@ -124,7 +126,8 @@ void verify_modmul(const std::uint64_t seed) {
   using modulus_type = typename modmul_type::modulus_type;
   constexpr std::uint64_t N{modulus_type::get_modulus()};
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
   const auto to_rep = [](const std::uint64_t x) {
     if constexpr (is_montgomery) {
       return modmul_type::to_montgomery(x);
@@ -149,12 +152,10 @@ void verify_modmul(const std::uint64_t seed) {
       w = boundary_lanes<modulus_type>(N);
       w1 = {1, 0, N - 1, N / 2, 3, N - 3, N - 2, 2};
     } else {
-      for (std::uint64_t lane{}; lane < 8; ++lane) {
-        a[lane] = rng() % N;
-        b[lane] = rng() % N;
-        w[lane] = rng() % N;
-        w1[lane] = rng() % N;
-      }
+      std::ranges::generate(a, [&rng, &dist] { return dist(rng); });
+      std::ranges::generate(b, [&rng, &dist] { return dist(rng); });
+      std::ranges::generate(w, [&rng, &dist] { return dist(rng); });
+      std::ranges::generate(w1, [&rng, &dist] { return dist(rng); });
     }
 
     lanes_array ar, br, wr, w1r;
@@ -278,17 +279,17 @@ template <class modmul_type> void verify_lazy_modmul(const std::uint64_t seed) {
   static_assert(max_a_wide <= UINT64_MAX);
   constexpr std::uint64_t max_a{static_cast<std::uint64_t>(max_a_wide)};
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist_a{UINT64_C(0), max_a};
+  std::uniform_int_distribution<std::uint64_t> dist_b{UINT64_C(0), N - 1};
   for (std::uint64_t i{}; i < UINT64_C(400); ++i) {
     lanes_array a, b, bp;
     if (i == 0) {
       a = {0, max_a, bound * N - 1, N - 1, N, 1, 2, max_a - 1};
       b = {0, N - 1, N - 2, 1, N / 2, N / 3, 2, N - 3};
     } else {
-      for (std::uint64_t lane{}; lane < 8; ++lane) {
-        a[lane] = rng() % (max_a + 1);
-        b[lane] = rng() % N;
-      }
+      std::ranges::generate(a, [&rng, &dist_a] { return dist_a(rng); });
+      std::ranges::generate(b, [&rng, &dist_b] { return dist_b(rng); });
     }
     for (std::uint64_t lane{}; lane < 8; ++lane) {
       bp[lane] = modmul_type::precompute(b[lane]);
@@ -331,7 +332,9 @@ void verify_lazy_butterflies(const std::uint64_t seed) {
   constexpr std::uint64_t step{bound * N};
   const std::uint64_t rm1{modmul_type::from_montgomery(UINT64_C(1))};
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist_step{UINT64_C(0), step - 1};
+  std::uniform_int_distribution<std::uint64_t> dist_N{UINT64_C(0), N - 1};
   for (std::uint64_t i{}; i < UINT64_C(200); ++i) {
     lanes_array x0s, x1s, ws, w0s, w1s;
     if (i == 0) {
@@ -341,13 +344,11 @@ void verify_lazy_butterflies(const std::uint64_t seed) {
       w0s = {N - 1, 0, 1, N - 2, N / 2, N / 3, 2, N - 3};
       w1s = {0, N - 1, 2, N - 3, 1, N / 2, N / 4, N - 2};
     } else {
-      for (std::uint64_t lane{}; lane < 8; ++lane) {
-        x0s[lane] = rng() % step;
-        x1s[lane] = rng() % step;
-        ws[lane] = rng() % N;
-        w0s[lane] = rng() % N;
-        w1s[lane] = rng() % N;
-      }
+      std::ranges::generate(x0s, [&rng, &dist_step] { return dist_step(rng); });
+      std::ranges::generate(x1s, [&rng, &dist_step] { return dist_step(rng); });
+      std::ranges::generate(ws, [&rng, &dist_N] { return dist_N(rng); });
+      std::ranges::generate(w0s, [&rng, &dist_N] { return dist_N(rng); });
+      std::ranges::generate(w1s, [&rng, &dist_N] { return dist_N(rng); });
     }
 
     const __m512i vw{load_lanes(ws)};
@@ -431,7 +432,10 @@ void verify_extended_harvey(const std::uint64_t seed) {
   constexpr std::uint64_t N{modulus_type::get_modulus()};
   constexpr std::uint64_t two_N{N * 2};
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist_two_N{UINT64_C(0),
+                                                          two_N - 1};
+  std::uniform_int_distribution<std::uint64_t> dist_N{UINT64_C(0), N - 1};
   constexpr std::array<std::uint64_t, 8> boundaries{0,     1, 2,     N - 2,
                                                     N - 1, N, N + 1, two_N - 1};
 
@@ -443,12 +447,12 @@ void verify_extended_harvey(const std::uint64_t seed) {
       w1 = {0, 1, N - 1, N - 2, 2, N / 2, N / 3, N - 3};
       w2 = {N - 1, 0, 1, 2, N / 2, N - 2, N - 3, N / 3};
     } else {
-      for (std::uint64_t lane{}; lane < 8; ++lane) {
-        t1[lane] = rng() % two_N;
-        t2[lane] = rng() % two_N;
-        w1[lane] = rng() % N;
-        w2[lane] = rng() % N;
-      }
+      std::ranges::generate(t1,
+                            [&rng, &dist_two_N] { return dist_two_N(rng); });
+      std::ranges::generate(t2,
+                            [&rng, &dist_two_N] { return dist_two_N(rng); });
+      std::ranges::generate(w1, [&rng, &dist_N] { return dist_N(rng); });
+      std::ranges::generate(w2, [&rng, &dist_N] { return dist_N(rng); });
     }
 
     const __m512i vt1{load_lanes(t1)};
@@ -578,11 +582,10 @@ void verify_transform() {
   constexpr std::uint64_t lazy_bound{
       (UINT64_C(1) << 51) / N == 0 ? UINT64_C(1) : (UINT64_C(1) << 51) / N};
 
-  std::mt19937_64 rng{m};
+  std::default_random_engine rng{m};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
   std::vector<std::uint64_t> src(m), dst(m), dst_inverse(m), work(m);
-  for (auto &x : src) {
-    x = rng() % N;
-  }
+  std::ranges::generate(src, [&rng, &dist] { return dist(rng); });
   work = src;
 
   const NTTReference reference{m, N, modulus_type::get_generator()};

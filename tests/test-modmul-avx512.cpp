@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright © 2025 Yukimasa Sugizaki
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <random>
@@ -48,16 +49,15 @@ void verify_modmul(const std::uint64_t N, const std::uint64_t seed) {
                                                 modulus_type::get_modulus()> +
                                             sventt::Modulus::Generator<3>>>);
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
 
   for (std::uint64_t i{}; i < UINT64_C(500); ++i) {
     lanes_array a, b, w, w1;
-    for (std::uint64_t lane{}; lane < 8; ++lane) {
-      a[lane] = rng() % N;
-      b[lane] = rng() % N;
-      w[lane] = rng() % N;
-      w1[lane] = rng() % N;
-    }
+    std::ranges::generate(a, [&rng, &dist] { return dist(rng); });
+    std::ranges::generate(b, [&rng, &dist] { return dist(rng); });
+    std::ranges::generate(w, [&rng, &dist] { return dist(rng); });
+    std::ranges::generate(w1, [&rng, &dist] { return dist(rng); });
 
     lanes_array a_rep, b_rep, w_rep, w1_rep;
     for (std::uint64_t lane{}; lane < 8; ++lane) {

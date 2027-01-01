@@ -12,11 +12,12 @@
 #include <immintrin.h>
 
 #include "sventt/common/avx512.hpp"
+#include "sventt/layer/avx512/packing.hpp"
 #include "sventt/options.hpp"
 
 namespace sventt {
 
-struct RadixEightAVX512 : option::RadixVectorMixin {
+struct RadixEightAVX512 : option::AVX512RadixVectorMixin {
   template <auto Options = OptionSet{}> class Layer {
     static_assert(validate_options_v<Options, RadixEightAVX512::option_keys>,
                   "invalid option passed to RadixEightAVX512");
@@ -43,9 +44,15 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
     static constexpr bool store_multiplier{
         twiddle_mode == TwiddleTableMode::full ||
         twiddle_mode == TwiddleTableMode::multiplier_only};
+    using column_packing_type =
+        option_type_or_t<Options, option_key::ColumnPacking, void>;
+    using twiddle_packing_type =
+        option_type_or_t<Options, option_key::TwiddlePacking, void>;
 
   private:
     static constexpr std::uint64_t cntd{avx512::cntd};
+    using packing_access = avx512::layer_packing::Access<column_packing_type,
+                                                         twiddle_packing_type>;
 
     /*
      * Without stored precomputation, load or update each twiddle vector once
@@ -85,19 +92,21 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
           [&](const std::uint64_t num_elements, std::uint64_t &omega,
               const std::uint64_t factor, const bool precompute_precompute) {
             std::vector<std::uint64_t> v;
+            std::vector<std::uint64_t> values;
             for (std::uint64_t i{}; i < num_elements; ++i) {
               v.push_back(modmul_type::to_montgomery(omega));
               if (store_multiplier || !store_precomputation ||
                   num_elements != cntd) {
-                aux.push_back(v.back());
+                values.push_back(v.back());
               }
               omega = modulus_type::multiply(omega, factor);
             }
             if (precompute_precompute) {
               for (std::uint64_t i{}; i < num_elements; ++i) {
-                aux.push_back(modmul_type::precompute(v.at(i)));
+                values.push_back(modmul_type::precompute(v.at(i)));
               }
             }
+            packing_access::append_twiddle_values(aux, values);
           }};
 
       const std::uint64_t omega81{modulus_type::get_root_forward(8)},
@@ -105,13 +114,17 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
           omega83{modulus_type::multiply(omega81, omega82)};
       if (n / 8 >= cntd) {
         if (!store_precomputation) {
-          for (std::uint64_t omega : {
+          std::vector<std::uint64_t> values;
+          for (const std::uint64_t omega : {
                    modulus_type::get_root_forward(n / cntd),
                    modulus_type::get_root_forward(n / 2 / cntd),
                    modulus_type::get_root_forward(n / 4 / cntd),
                }) {
-            precompute(1, omega, {}, true);
+            const std::uint64_t w{modmul_type::to_montgomery(omega)};
+            values.push_back(w);
+            values.push_back(modmul_type::precompute(w));
           }
+          packing_access::append_twiddle_values(aux, values);
         }
 
         const std::uint64_t omega_n_1{modulus_type::get_root_forward(n)},
@@ -136,9 +149,14 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
           throw std::invalid_argument{"AVX-512 vector length is too large"};
         }
         std::uint64_t omega{omega81};
-        precompute(1, omega, omega81, true);
-        precompute(1, omega, omega81, true);
-        precompute(1, omega, {}, true);
+        std::vector<std::uint64_t> values;
+        for (std::uint64_t i{}; i < 3; ++i) {
+          const std::uint64_t w{modmul_type::to_montgomery(omega)};
+          values.push_back(w);
+          values.push_back(modmul_type::precompute(w));
+          omega = modulus_type::multiply(omega, omega81);
+        }
+        packing_access::append_twiddle_values(aux, values);
       } else {
         throw std::invalid_argument{"Unsupported AVX-512 vector length"};
       }
@@ -147,26 +165,22 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
     static void compute_forward(std::uint64_t *const dst,
                                 const std::uint64_t *const src,
                                 const std::byte *&aux_arg) {
-      const std::uint64_t *aux{
-          reinterpret_cast<const std::uint64_t *>(aux_arg)};
+      const std::byte *aux{aux_arg};
 
       const auto load_or_precompute{
           [&](__m512i &w, __m512i &wp, const bool do_initialize,
               const __m512i factor, const __m512i factor_precomp) {
             if constexpr (store_precomputation) {
               if constexpr (store_multiplier) {
-                w = avx512::load((aux) + cntd * (0));
-                wp = avx512::load((aux) + cntd * (1));
-                aux += cntd * 2;
+                w = packing_access::load_twiddle(aux);
+                wp = packing_access::load_twiddle(aux);
               } else {
-                wp = avx512::load(aux);
-                aux += cntd;
+                wp = packing_access::load_twiddle(aux);
                 w = modmul_type::reconstruct(wp);
               }
             } else {
               if (do_initialize) {
-                w = avx512::load((aux) + cntd * (0));
-                aux += cntd * 1;
+                w = packing_access::load_twiddle(aux);
               } else {
                 w = modmul_type::multiply_normalize(w, factor, factor_precomp);
               }
@@ -178,12 +192,12 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
         __m512i omega_n_cntd{}, omega_n_cntd_precomp{}, omega_n_2cntd{},
             omega_n_2cntd_precomp{}, omega_n_4cntd{}, omega_n_4cntd_precomp{};
         if constexpr (!store_precomputation) {
-          avx512::broadcast_and_advance(
-              omega_n_cntd, omega_n_cntd_precomp, omega_n_2cntd,
-              omega_n_2cntd_precomp, omega_n_4cntd, omega_n_4cntd_precomp, aux);
+          packing_access::broadcast_twiddle(
+              aux, omega_n_cntd, omega_n_cntd_precomp, omega_n_2cntd,
+              omega_n_2cntd_precomp, omega_n_4cntd, omega_n_4cntd_precomp);
         }
         if constexpr (store_precomputation) {
-          const std::uint64_t *const aux_orig{aux};
+          const std::byte *const aux_orig{aux};
           for (std::uint64_t j{}; j < m; j += n) {
             aux = aux_orig;
 
@@ -194,14 +208,14 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
                 omega_n_4i_n20, omega_n_4i_n20_precomp;
             for (std::uint64_t i{}; i < n / 8; i += cntd) {
               __m512i x0, x1, x2, x3, x4, x5, x6, x7;
-              x0 = avx512::load(&src[i + j + n / 8 * 0]);
-              x1 = avx512::load(&src[i + j + n / 8 * 1]);
-              x2 = avx512::load(&src[i + j + n / 8 * 2]);
-              x3 = avx512::load(&src[i + j + n / 8 * 3]);
-              x4 = avx512::load(&src[i + j + n / 8 * 4]);
-              x5 = avx512::load(&src[i + j + n / 8 * 5]);
-              x6 = avx512::load(&src[i + j + n / 8 * 6]);
-              x7 = avx512::load(&src[i + j + n / 8 * 7]);
+              x0 = packing_access::load_column(src, i + j + n / 8 * 0);
+              x1 = packing_access::load_column(src, i + j + n / 8 * 1);
+              x2 = packing_access::load_column(src, i + j + n / 8 * 2);
+              x3 = packing_access::load_column(src, i + j + n / 8 * 3);
+              x4 = packing_access::load_column(src, i + j + n / 8 * 4);
+              x5 = packing_access::load_column(src, i + j + n / 8 * 5);
+              x6 = packing_access::load_column(src, i + j + n / 8 * 6);
+              x7 = packing_access::load_column(src, i + j + n / 8 * 7);
 
               load_or_precompute(omega_n_1i_n80, omega_n_1i_n80_precomp, i == 0,
                                  omega_n_cntd, omega_n_cntd_precomp);
@@ -247,20 +261,20 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
               modmul_type::butterfly_forward(x6, x7, omega_n_4i_n20,
                                              omega_n_4i_n20_precomp);
 
-              avx512::store(&dst[i + j + n / 8 * 0], x0);
-              avx512::store(&dst[i + j + n / 8 * 1], x1);
-              avx512::store(&dst[i + j + n / 8 * 2], x2);
-              avx512::store(&dst[i + j + n / 8 * 3], x3);
-              avx512::store(&dst[i + j + n / 8 * 4], x4);
-              avx512::store(&dst[i + j + n / 8 * 5], x5);
-              avx512::store(&dst[i + j + n / 8 * 6], x6);
-              avx512::store(&dst[i + j + n / 8 * 7], x7);
+              packing_access::store_column(dst, i + j + n / 8 * 0, x0);
+              packing_access::store_column(dst, i + j + n / 8 * 1, x1);
+              packing_access::store_column(dst, i + j + n / 8 * 2, x2);
+              packing_access::store_column(dst, i + j + n / 8 * 3, x3);
+              packing_access::store_column(dst, i + j + n / 8 * 4, x4);
+              packing_access::store_column(dst, i + j + n / 8 * 5, x5);
+              packing_access::store_column(dst, i + j + n / 8 * 6, x6);
+              packing_access::store_column(dst, i + j + n / 8 * 7, x7);
             }
           }
 
         } else {
           constexpr std::uint64_t j_tile{get_j_tile()};
-          const std::uint64_t *const aux_orig{aux};
+          const std::byte *const aux_orig{aux};
 
           /* Update each twiddle before loading the data vectors for the tile.
            */
@@ -290,14 +304,14 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
 
               for (std::uint64_t j{j_base}; j < j_base + n * j_tile; j += n) {
                 __m512i x0, x1, x2, x3, x4, x5, x6, x7;
-                x0 = avx512::load(&src[i + j + n / 8 * 0]);
-                x1 = avx512::load(&src[i + j + n / 8 * 1]);
-                x2 = avx512::load(&src[i + j + n / 8 * 2]);
-                x3 = avx512::load(&src[i + j + n / 8 * 3]);
-                x4 = avx512::load(&src[i + j + n / 8 * 4]);
-                x5 = avx512::load(&src[i + j + n / 8 * 5]);
-                x6 = avx512::load(&src[i + j + n / 8 * 6]);
-                x7 = avx512::load(&src[i + j + n / 8 * 7]);
+                x0 = packing_access::load_column(src, i + j + n / 8 * 0);
+                x1 = packing_access::load_column(src, i + j + n / 8 * 1);
+                x2 = packing_access::load_column(src, i + j + n / 8 * 2);
+                x3 = packing_access::load_column(src, i + j + n / 8 * 3);
+                x4 = packing_access::load_column(src, i + j + n / 8 * 4);
+                x5 = packing_access::load_column(src, i + j + n / 8 * 5);
+                x6 = packing_access::load_column(src, i + j + n / 8 * 6);
+                x7 = packing_access::load_column(src, i + j + n / 8 * 7);
 
                 modmul_type::butterfly_forward(x0, x4, omega_n_1i_n80,
                                                omega_n_1i_n80_precomp);
@@ -324,14 +338,14 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
                 modmul_type::butterfly_forward(x6, x7, omega_n_4i_n20,
                                                omega_n_4i_n20_precomp);
 
-                avx512::store(&dst[i + j + n / 8 * 0], x0);
-                avx512::store(&dst[i + j + n / 8 * 1], x1);
-                avx512::store(&dst[i + j + n / 8 * 2], x2);
-                avx512::store(&dst[i + j + n / 8 * 3], x3);
-                avx512::store(&dst[i + j + n / 8 * 4], x4);
-                avx512::store(&dst[i + j + n / 8 * 5], x5);
-                avx512::store(&dst[i + j + n / 8 * 6], x6);
-                avx512::store(&dst[i + j + n / 8 * 7], x7);
+                packing_access::store_column(dst, i + j + n / 8 * 0, x0);
+                packing_access::store_column(dst, i + j + n / 8 * 1, x1);
+                packing_access::store_column(dst, i + j + n / 8 * 2, x2);
+                packing_access::store_column(dst, i + j + n / 8 * 3, x3);
+                packing_access::store_column(dst, i + j + n / 8 * 4, x4);
+                packing_access::store_column(dst, i + j + n / 8 * 5, x5);
+                packing_access::store_column(dst, i + j + n / 8 * 6, x6);
+                packing_access::store_column(dst, i + j + n / 8 * 7, x7);
               }
             }
           }
@@ -339,14 +353,14 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
       } else if constexpr (n == 8) {
         __m512i omega81, omega81_precomp, omega82, omega82_precomp, omega83,
             omega83_precomp;
-        avx512::broadcast_and_advance(omega81, omega81_precomp, omega82,
-                                      omega82_precomp, omega83, omega83_precomp,
-                                      aux);
+        packing_access::broadcast_twiddle(aux, omega81, omega81_precomp,
+                                          omega82, omega82_precomp, omega83,
+                                          omega83_precomp);
 
         for (std::uint64_t j{}; j < m; j += cntd * 8) {
           __m512i x0, x1, x2, x3, x4, x5, x6, x7;
-          avx512::load_and_deinterleave<2>(x0, x1, x2, x3, x4, x5, x6, x7,
-                                           &src[j]);
+          packing_access::template load_and_deinterleave_columns<2>(
+              src, j, x0, x1, x2, x3, x4, x5, x6, x7);
 
           modmul_type::butterfly_forward(x0, x4);
           modmul_type::butterfly_forward(x1, x5, omega81, omega81_precomp);
@@ -363,14 +377,14 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
           modmul_type::butterfly_forward(x4, x5);
           modmul_type::butterfly_forward(x6, x7);
 
-          avx512::interleave_and_store<3>(&dst[j], x0, x1, x2, x3, x4, x5, x6,
-                                          x7);
+          packing_access::template interleave_and_store_columns<3>(
+              dst, j, x0, x1, x2, x3, x4, x5, x6, x7);
         }
       } else {
         throw std::invalid_argument{"Unsupported AVX-512 vector length"};
       }
 
-      aux_arg = reinterpret_cast<const std::byte *>(aux);
+      aux_arg = aux;
     }
 
     static void compute_forward(std::uint64_t *const dst,
@@ -383,19 +397,21 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
           [&](const std::uint64_t num_elements, std::uint64_t &omega,
               const std::uint64_t factor, const bool precompute_precompute) {
             std::vector<std::uint64_t> v;
+            std::vector<std::uint64_t> values;
             for (std::uint64_t i{}; i < num_elements; ++i) {
               v.push_back(modmul_type::to_montgomery(omega));
               if (store_multiplier || !store_precomputation ||
                   num_elements != cntd) {
-                aux.push_back(v.back());
+                values.push_back(v.back());
               }
               omega = modulus_type::multiply(omega, factor);
             }
             if (precompute_precompute) {
               for (std::uint64_t i{}; i < num_elements; ++i) {
-                aux.push_back(modmul_type::precompute(v.at(i)));
+                values.push_back(modmul_type::precompute(v.at(i)));
               }
             }
+            packing_access::append_twiddle_values(aux, values);
           }};
 
       const std::uint64_t omega81{modulus_type::get_root_inverse(8)},
@@ -403,13 +419,17 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
           omega83{modulus_type::multiply(omega81, omega82)};
       if (n / 8 >= cntd) {
         if (!store_precomputation) {
-          for (std::uint64_t omega : {
+          std::vector<std::uint64_t> values;
+          for (const std::uint64_t omega : {
                    modulus_type::get_root_inverse(n / 4 / cntd),
                    modulus_type::get_root_inverse(n / 2 / cntd),
                    modulus_type::get_root_inverse(n / cntd),
                }) {
-            precompute(1, omega, {}, true);
+            const std::uint64_t w{modmul_type::to_montgomery(omega)};
+            values.push_back(w);
+            values.push_back(modmul_type::precompute(w));
           }
+          packing_access::append_twiddle_values(aux, values);
         }
 
         const std::uint64_t omega_n_1{modulus_type::get_root_inverse(n)},
@@ -434,16 +454,24 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
           throw std::invalid_argument{"AVX-512 vector length is too large"};
         }
         if (inverse_factor == 1) {
-          for (std::uint64_t omega : {omega81, omega82, omega83}) {
-            precompute(1, omega, {}, true);
+          std::vector<std::uint64_t> values;
+          for (const std::uint64_t omega : {omega81, omega82, omega83}) {
+            const std::uint64_t w{modmul_type::to_montgomery(omega)};
+            values.push_back(w);
+            values.push_back(modmul_type::precompute(w));
           }
+          packing_access::append_twiddle_values(aux, values);
         } else {
           const std::uint64_t m_inv{modulus_type::invert(inverse_factor)};
-          for (std::uint64_t omega :
+          std::vector<std::uint64_t> values;
+          for (const std::uint64_t omega :
                {m_inv, omega81, modulus_type::multiply(omega82, m_inv),
                 omega83}) {
-            precompute(1, omega, {}, true);
+            const std::uint64_t w{modmul_type::to_montgomery(omega)};
+            values.push_back(w);
+            values.push_back(modmul_type::precompute(w));
           }
+          packing_access::append_twiddle_values(aux, values);
         }
       } else {
         throw std::invalid_argument{"Unsupported AVX-512 vector length"};
@@ -453,26 +481,22 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
     static void compute_inverse(std::uint64_t *const dst,
                                 const std::uint64_t *const src,
                                 const std::byte *&aux_arg) {
-      const std::uint64_t *aux{
-          reinterpret_cast<const std::uint64_t *>(aux_arg)};
+      const std::byte *aux{aux_arg};
 
       const auto load_or_precompute{
           [&](__m512i &w, __m512i &wp, const bool do_initialize,
               const __m512i factor, const __m512i factor_precomp) {
             if constexpr (store_precomputation) {
               if constexpr (store_multiplier) {
-                w = avx512::load((aux) + cntd * (0));
-                wp = avx512::load((aux) + cntd * (1));
-                aux += cntd * 2;
+                w = packing_access::load_twiddle(aux);
+                wp = packing_access::load_twiddle(aux);
               } else {
-                wp = avx512::load(aux);
-                aux += cntd;
+                wp = packing_access::load_twiddle(aux);
                 w = modmul_type::reconstruct(wp);
               }
             } else {
               if (do_initialize) {
-                w = avx512::load((aux) + cntd * (0));
-                aux += cntd * 1;
+                w = packing_access::load_twiddle(aux);
               } else {
                 w = modmul_type::multiply_normalize(w, factor, factor_precomp);
               }
@@ -484,12 +508,12 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
         __m512i omega_n_cntd{}, omega_n_cntd_precomp{}, omega_n_2cntd{},
             omega_n_2cntd_precomp{}, omega_n_4cntd{}, omega_n_4cntd_precomp{};
         if constexpr (!store_precomputation) {
-          avx512::broadcast_and_advance(
-              omega_n_4cntd, omega_n_4cntd_precomp, omega_n_2cntd,
-              omega_n_2cntd_precomp, omega_n_cntd, omega_n_cntd_precomp, aux);
+          packing_access::broadcast_twiddle(
+              aux, omega_n_4cntd, omega_n_4cntd_precomp, omega_n_2cntd,
+              omega_n_2cntd_precomp, omega_n_cntd, omega_n_cntd_precomp);
         }
         if constexpr (store_precomputation) {
-          const std::uint64_t *const aux_orig{aux};
+          const std::byte *const aux_orig{aux};
           for (std::uint64_t j{}; j < m; j += n) {
             aux = aux_orig;
 
@@ -500,14 +524,14 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
                 omega_n_4i_n20, omega_n_4i_n20_precomp;
             for (std::uint64_t i{}; i < n / 8; i += cntd) {
               __m512i x0, x1, x2, x3, x4, x5, x6, x7;
-              x0 = avx512::load(&src[i + j + n / 8 * 0]);
-              x1 = avx512::load(&src[i + j + n / 8 * 1]);
-              x2 = avx512::load(&src[i + j + n / 8 * 2]);
-              x3 = avx512::load(&src[i + j + n / 8 * 3]);
-              x4 = avx512::load(&src[i + j + n / 8 * 4]);
-              x5 = avx512::load(&src[i + j + n / 8 * 5]);
-              x6 = avx512::load(&src[i + j + n / 8 * 6]);
-              x7 = avx512::load(&src[i + j + n / 8 * 7]);
+              x0 = packing_access::load_column(src, i + j + n / 8 * 0);
+              x1 = packing_access::load_column(src, i + j + n / 8 * 1);
+              x2 = packing_access::load_column(src, i + j + n / 8 * 2);
+              x3 = packing_access::load_column(src, i + j + n / 8 * 3);
+              x4 = packing_access::load_column(src, i + j + n / 8 * 4);
+              x5 = packing_access::load_column(src, i + j + n / 8 * 5);
+              x6 = packing_access::load_column(src, i + j + n / 8 * 6);
+              x7 = packing_access::load_column(src, i + j + n / 8 * 7);
 
               load_or_precompute(omega_n_4i_n20, omega_n_4i_n20_precomp, i == 0,
                                  omega_n_4cntd, omega_n_4cntd_precomp);
@@ -553,20 +577,20 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
               modmul_type::butterfly_inverse(x3, x7, omega_n_1i_n83,
                                              omega_n_1i_n83_precomp);
 
-              avx512::store(&dst[i + j + n / 8 * 0], x0);
-              avx512::store(&dst[i + j + n / 8 * 1], x1);
-              avx512::store(&dst[i + j + n / 8 * 2], x2);
-              avx512::store(&dst[i + j + n / 8 * 3], x3);
-              avx512::store(&dst[i + j + n / 8 * 4], x4);
-              avx512::store(&dst[i + j + n / 8 * 5], x5);
-              avx512::store(&dst[i + j + n / 8 * 6], x6);
-              avx512::store(&dst[i + j + n / 8 * 7], x7);
+              packing_access::store_column(dst, i + j + n / 8 * 0, x0);
+              packing_access::store_column(dst, i + j + n / 8 * 1, x1);
+              packing_access::store_column(dst, i + j + n / 8 * 2, x2);
+              packing_access::store_column(dst, i + j + n / 8 * 3, x3);
+              packing_access::store_column(dst, i + j + n / 8 * 4, x4);
+              packing_access::store_column(dst, i + j + n / 8 * 5, x5);
+              packing_access::store_column(dst, i + j + n / 8 * 6, x6);
+              packing_access::store_column(dst, i + j + n / 8 * 7, x7);
             }
           }
 
         } else {
           constexpr std::uint64_t j_tile{get_j_tile()};
-          const std::uint64_t *const aux_orig{aux};
+          const std::byte *const aux_orig{aux};
 
           /* Update each twiddle before loading the data vectors for the tile.
            */
@@ -596,14 +620,14 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
 
               for (std::uint64_t j{j_base}; j < j_base + n * j_tile; j += n) {
                 __m512i x0, x1, x2, x3, x4, x5, x6, x7;
-                x0 = avx512::load(&src[i + j + n / 8 * 0]);
-                x1 = avx512::load(&src[i + j + n / 8 * 1]);
-                x2 = avx512::load(&src[i + j + n / 8 * 2]);
-                x3 = avx512::load(&src[i + j + n / 8 * 3]);
-                x4 = avx512::load(&src[i + j + n / 8 * 4]);
-                x5 = avx512::load(&src[i + j + n / 8 * 5]);
-                x6 = avx512::load(&src[i + j + n / 8 * 6]);
-                x7 = avx512::load(&src[i + j + n / 8 * 7]);
+                x0 = packing_access::load_column(src, i + j + n / 8 * 0);
+                x1 = packing_access::load_column(src, i + j + n / 8 * 1);
+                x2 = packing_access::load_column(src, i + j + n / 8 * 2);
+                x3 = packing_access::load_column(src, i + j + n / 8 * 3);
+                x4 = packing_access::load_column(src, i + j + n / 8 * 4);
+                x5 = packing_access::load_column(src, i + j + n / 8 * 5);
+                x6 = packing_access::load_column(src, i + j + n / 8 * 6);
+                x7 = packing_access::load_column(src, i + j + n / 8 * 7);
 
                 modmul_type::butterfly_inverse(x0, x1, omega_n_4i_n20,
                                                omega_n_4i_n20_precomp);
@@ -630,14 +654,14 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
                 modmul_type::butterfly_inverse(x3, x7, omega_n_1i_n83,
                                                omega_n_1i_n83_precomp);
 
-                avx512::store(&dst[i + j + n / 8 * 0], x0);
-                avx512::store(&dst[i + j + n / 8 * 1], x1);
-                avx512::store(&dst[i + j + n / 8 * 2], x2);
-                avx512::store(&dst[i + j + n / 8 * 3], x3);
-                avx512::store(&dst[i + j + n / 8 * 4], x4);
-                avx512::store(&dst[i + j + n / 8 * 5], x5);
-                avx512::store(&dst[i + j + n / 8 * 6], x6);
-                avx512::store(&dst[i + j + n / 8 * 7], x7);
+                packing_access::store_column(dst, i + j + n / 8 * 0, x0);
+                packing_access::store_column(dst, i + j + n / 8 * 1, x1);
+                packing_access::store_column(dst, i + j + n / 8 * 2, x2);
+                packing_access::store_column(dst, i + j + n / 8 * 3, x3);
+                packing_access::store_column(dst, i + j + n / 8 * 4, x4);
+                packing_access::store_column(dst, i + j + n / 8 * 5, x5);
+                packing_access::store_column(dst, i + j + n / 8 * 6, x6);
+                packing_access::store_column(dst, i + j + n / 8 * 7, x7);
               }
             }
           }
@@ -646,14 +670,14 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
         if constexpr (inverse_factor == 1) {
           __m512i omega81, omega81_precomp, omega82, omega82_precomp, omega83,
               omega83_precomp;
-          avx512::broadcast_and_advance(omega81, omega81_precomp, omega82,
-                                        omega82_precomp, omega83,
-                                        omega83_precomp, aux);
+          packing_access::broadcast_twiddle(aux, omega81, omega81_precomp,
+                                            omega82, omega82_precomp, omega83,
+                                            omega83_precomp);
 
           for (std::uint64_t j{}; j < m; j += cntd * 8) {
             __m512i x0, x1, x2, x3, x4, x5, x6, x7;
-            avx512::load_and_deinterleave<2>(x0, x1, x2, x3, x4, x5, x6, x7,
-                                             &src[j]);
+            packing_access::template load_and_deinterleave_columns<2>(
+                src, j, x0, x1, x2, x3, x4, x5, x6, x7);
 
             modmul_type::butterfly_forward(x0, x1);
             modmul_type::butterfly_forward(x2, x3, omega82, omega82_precomp);
@@ -671,20 +695,20 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
             modmul_type::butterfly_forward(x2, x6);
             modmul_type::butterfly_forward(x3, x7);
 
-            avx512::interleave_and_store<3>(&dst[j], x0, x1, x2, x3, x4, x5, x6,
-                                            x7);
+            packing_access::template interleave_and_store_columns<3>(
+                dst, j, x0, x1, x2, x3, x4, x5, x6, x7);
           }
         } else {
           __m512i m_inv, m_inv_precomp, omega81, omega81_precomp, omega82_m_inv,
               omega82_m_inv_precomp, omega83, omega83_precomp;
-          avx512::broadcast_and_advance(
-              m_inv, m_inv_precomp, omega81, omega81_precomp, omega82_m_inv,
-              omega82_m_inv_precomp, omega83, omega83_precomp, aux);
+          packing_access::broadcast_twiddle(
+              aux, m_inv, m_inv_precomp, omega81, omega81_precomp,
+              omega82_m_inv, omega82_m_inv_precomp, omega83, omega83_precomp);
 
           for (std::uint64_t j{}; j < m; j += cntd * 8) {
             __m512i x0, x1, x2, x3, x4, x5, x6, x7;
-            avx512::load_and_deinterleave<2>(x0, x1, x2, x3, x4, x5, x6, x7,
-                                             &src[j]);
+            packing_access::template load_and_deinterleave_columns<2>(
+                src, j, x0, x1, x2, x3, x4, x5, x6, x7);
 
             modmul_type::butterfly_forward(x0, x1, m_inv, m_inv_precomp);
             modmul_type::butterfly_forward(x2, x3, omega82_m_inv,
@@ -707,15 +731,15 @@ struct RadixEightAVX512 : option::RadixVectorMixin {
             modmul_type::butterfly_forward(x2, x6);
             modmul_type::butterfly_forward(x3, x7);
 
-            avx512::interleave_and_store<3>(&dst[j], x0, x1, x2, x3, x4, x5, x6,
-                                            x7);
+            packing_access::template interleave_and_store_columns<3>(
+                dst, j, x0, x1, x2, x3, x4, x5, x6, x7);
           }
         }
       } else {
         throw std::invalid_argument{"Unsupported AVX-512 vector length"};
       }
 
-      aux_arg = reinterpret_cast<const std::byte *>(aux);
+      aux_arg = aux;
     }
 
     static void compute_inverse(std::uint64_t *const dst,

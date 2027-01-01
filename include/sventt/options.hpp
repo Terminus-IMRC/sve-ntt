@@ -45,6 +45,8 @@ struct InverseFactor {};
 struct StageLength {};
 struct InnerKernel {};
 struct Transposition {};
+struct ColumnPacking {};
+struct TwiddlePacking {};
 struct BufferPadding {};
 struct BlockPadding {};
 struct BlockRows {};
@@ -190,6 +192,43 @@ struct OptionTypeLookup<OptionSet<Options...>, Key> {
   using finder = OptionFinder<Key, Options...>;
   using type = typename OptionTypeLookupImpl<
       finder, finder::count, is_type_option_v<typename finder::type>>::type;
+};
+
+template <class Finder, std::size_t Count, bool IsType, class Default>
+struct OptionTypeOrDefaultLookupImpl;
+
+template <class Finder, bool IsType, class Default>
+struct OptionTypeOrDefaultLookupImpl<Finder, 0, IsType, Default> {
+  using type = Default;
+};
+
+template <class Finder, class Default>
+struct OptionTypeOrDefaultLookupImpl<Finder, 1, true, Default> {
+  using type = typename OptionPayloadType<typename Finder::type>::type;
+};
+
+template <class Finder, bool IsType, class Default>
+struct OptionTypeOrDefaultLookupImpl<Finder, 1, IsType, Default> {
+  static_assert(dependent_false_v<Finder>, "option does not carry a type");
+  using type = Default;
+};
+
+template <class Finder, std::size_t Count, bool IsType, class Default>
+struct OptionTypeOrDefaultLookupImpl {
+  static_assert(dependent_false_v<Finder>,
+                "duplicate option key in option set");
+  using type = Default;
+};
+
+template <class OptionsType, class Key, class Default>
+struct OptionTypeOrDefaultLookup;
+
+template <class... Options, class Key, class Default>
+struct OptionTypeOrDefaultLookup<OptionSet<Options...>, Key, Default> {
+  using finder = OptionFinder<Key, Options...>;
+  using type = typename OptionTypeOrDefaultLookupImpl<
+      finder, finder::count, is_type_option_v<typename finder::type>,
+      Default>::type;
 };
 
 template <class OptionsType, class Key> struct OptionValueLookup;
@@ -422,6 +461,10 @@ using option_type_t =
     typename detail::OptionTypeLookup<std::remove_cvref_t<decltype(Options)>,
                                       Key>::type;
 
+template <auto Options, class Key, class Default>
+using option_type_or_t = typename detail::OptionTypeOrDefaultLookup<
+    std::remove_cvref_t<decltype(Options)>, Key, Default>::type;
+
 template <auto Options, class Key>
 inline constexpr auto option_value =
     detail::OptionValueLookup<std::remove_cvref_t<decltype(Options)>,
@@ -503,6 +546,22 @@ struct TranspositionMixin {
       Transposition{};
 
   using option_keys = OptionKeyList<option_key::Transposition>;
+};
+
+struct ColumnPackingMixin {
+  template <class T>
+  static constexpr OptionSet<TypeOption<option_key::ColumnPacking, T>>
+      ColumnPacking{};
+
+  using option_keys = OptionKeyList<option_key::ColumnPacking>;
+};
+
+struct TwiddlePackingMixin {
+  template <class T>
+  static constexpr OptionSet<TypeOption<option_key::TwiddlePacking, T>>
+      TwiddlePacking{};
+
+  using option_keys = OptionKeyList<option_key::TwiddlePacking>;
 };
 
 struct BufferPaddingMixin {
@@ -711,6 +770,13 @@ struct LazyRadixScalarMixin : RadixCommonMixin, LazyBoundMixin {
 
 struct LazyRadixVectorMixin : RadixVectorMixin {
   using option_keys = RadixVectorMixin::option_keys;
+};
+
+struct AVX512RadixVectorMixin : RadixVectorMixin,
+                                ColumnPackingMixin,
+                                TwiddlePackingMixin {
+  using option_keys =
+      option_keys_of<RadixVectorMixin, ColumnPackingMixin, TwiddlePackingMixin>;
 };
 
 struct ExtendedHarveyMixin : RadixCommonMixin {

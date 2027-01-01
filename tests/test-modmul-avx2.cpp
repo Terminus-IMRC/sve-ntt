@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright © 2025 Yukimasa Sugizaki
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <random>
@@ -37,16 +38,15 @@ inline std::uint64_t lane0(const __m256i x) { return extract_lanes(x)[0]; }
 
 template <class modmul_type, bool is_montgomery>
 void verify_modmul_lanes(const std::uint64_t N, const std::uint64_t seed) {
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
 
   for (std::uint64_t i{}; i < UINT64_C(500); ++i) {
     std::array<std::uint64_t, 4> a, b, w, w1;
-    for (std::uint64_t lane{}; lane < 4; ++lane) {
-      a[lane] = rng() % N;
-      b[lane] = rng() % N;
-      w[lane] = rng() % N;
-      w1[lane] = rng() % N;
-    }
+    std::ranges::generate(a, [&rng, &dist] { return dist(rng); });
+    std::ranges::generate(b, [&rng, &dist] { return dist(rng); });
+    std::ranges::generate(w, [&rng, &dist] { return dist(rng); });
+    std::ranges::generate(w1, [&rng, &dist] { return dist(rng); });
 
     std::array<std::uint64_t, 4> a_rep, b_rep, w_rep, w1_rep;
     for (std::uint64_t lane{}; lane < 4; ++lane) {
@@ -174,13 +174,14 @@ void verify_modmul(const std::uint64_t N, const std::uint64_t seed) {
                                                 modulus_type::get_modulus()> +
                                             sventt::Modulus::Generator<3>>>);
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
 
   for (std::uint64_t i{}; i < UINT64_C(2000); ++i) {
-    const std::uint64_t a{rng() % N};
-    const std::uint64_t b{rng() % N};
-    const std::uint64_t w{rng() % N};
-    const std::uint64_t w1{rng() % N};
+    const std::uint64_t a{dist(rng)};
+    const std::uint64_t b{dist(rng)};
+    const std::uint64_t w{dist(rng)};
+    const std::uint64_t w1{dist(rng)};
 
     const std::uint64_t a_rep{is_montgomery ? modmul_type::to_montgomery(a)
                                             : a};

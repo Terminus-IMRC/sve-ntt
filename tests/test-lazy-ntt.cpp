@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright © 2026 Yukimasa Sugizaki
 
+#include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <random>
@@ -56,14 +57,13 @@ void verify_scalar_modmul(const std::uint64_t seed) {
   const std::uint64_t max_a{max_a_fits ? static_cast<std::uint64_t>(max_a_wide)
                                        : UINT64_MAX};
 
-  std::mt19937_64 rng{seed};
-  const auto random_below = [&rng](const std::uint64_t limit) {
-    return rng() % limit;
-  };
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist_a{UINT64_C(0), max_a};
+  std::uniform_int_distribution<std::uint64_t> dist_b{UINT64_C(0), N - 1};
 
   for (std::uint64_t i{}; i < UINT64_C(2000); ++i) {
-    const std::uint64_t a{a0_extreme(i) ? max_a : random_below(max_a + 1)};
-    const std::uint64_t b{(i == 0) ? N - 1 : random_below(N)};
+    const std::uint64_t a{a0_extreme(i) ? max_a : dist_a(rng)};
+    const std::uint64_t b{(i == 0) ? N - 1 : dist_b(rng)};
     const std::uint64_t bp{modmul_type::precompute(b)};
     const std::uint64_t c{modmul_type::multiply(a, b, bp)};
     const std::uint64_t expected{
@@ -91,10 +91,12 @@ void verify_scalar_precompute_lazy(const std::uint64_t seed) {
   constexpr std::uint64_t bound{modmul_type::get_bound()};
   constexpr std::uint64_t max_a{2 * bound * N - 1};
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist_a{UINT64_C(0), max_a};
+  std::uniform_int_distribution<std::uint64_t> dist_b{UINT64_C(0), N - 1};
   for (std::uint64_t i{}; i < UINT64_C(2000); ++i) {
-    const std::uint64_t a{(i == 0) ? max_a : rng() % (max_a + 1)};
-    const std::uint64_t b{(i == 0) ? N - 1 : rng() % N};
+    const std::uint64_t a{(i == 0) ? max_a : dist_a(rng)};
+    const std::uint64_t b{(i == 0) ? N - 1 : dist_b(rng)};
     const std::uint64_t bp{modmul_type::precompute_lazy(b)};
     const std::uint64_t c{modmul_type::multiply(a, b, bp)};
     const std::uint64_t expected{
@@ -112,11 +114,13 @@ void verify_scalar_layer_operations(const std::uint64_t seed) {
   constexpr std::uint64_t step{bound * N};
   using ops = sventt::scalar_lazy::operations<modmul_type, bound>;
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist_step{UINT64_C(0), step - 1};
+  std::uniform_int_distribution<std::uint64_t> dist_N{UINT64_C(0), N - 1};
   for (std::uint64_t i{}; i < UINT64_C(2000); ++i) {
-    const std::uint64_t x{(i == 0) ? step - 1 : rng() % step};
-    const std::uint64_t y{(i == 1) ? step - 1 : rng() % step};
-    const std::uint64_t w{(i == 0) ? N - 1 : rng() % N};
+    const std::uint64_t x{(i == 0) ? step - 1 : dist_step(rng)};
+    const std::uint64_t y{(i == 1) ? step - 1 : dist_step(rng)};
+    const std::uint64_t w{(i == 0) ? N - 1 : dist_N(rng)};
     const std::uint64_t wp{modmul_type::precompute(w)};
 
     const std::uint64_t sum{ops::add(x, y)};
@@ -160,12 +164,10 @@ template <class kernel_type> void verify_transform() {
       sventt::lazy::get_default_bound<modulus_type>()};
   constexpr std::uint64_t step{bound * N};
 
-  std::mt19937_64 rng{m};
-  std::uniform_int_distribution<std::uint64_t> dist{std::uint64_t{}, N - 1};
+  std::default_random_engine rng{m};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
   std::vector<std::uint64_t> src(m), dst(m), dst_inverse(m), work(m);
-  for (auto &x : src) {
-    x = dist(rng);
-  }
+  std::ranges::generate(src, [&rng, &dist] { return dist(rng); });
   work = src;
 
   const NTTReference reference{m, N, modulus_type::get_generator()};
@@ -226,15 +228,23 @@ template <class modmul_type> void verify_avx2_modmul() {
                                 ? static_cast<std::uint64_t>(max_a_wide)
                                 : UINT64_MAX};
 
-  std::mt19937_64 rng{N};
+  std::default_random_engine rng{N};
+  std::uniform_int_distribution<std::uint64_t> dist_a{UINT64_C(0), max_a};
+  std::uniform_int_distribution<std::uint64_t> dist_b{UINT64_C(0), N - 1};
   for (std::uint64_t i{}; i < UINT64_C(500); ++i) {
     alignas(32) std::uint64_t as[4], bs[4], bps[4];
+    std::ranges::generate(as, [&rng, &dist_a] { return dist_a(rng); });
+    std::ranges::generate(bs, [&rng, &dist_b] { return dist_b(rng); });
+    if (i == 0) {
+      as[0] = 0;
+      as[1] = max_a;
+      as[2] = bound * N - 1;
+      bs[0] = 0;
+      bs[1] = N - 1;
+      bs[2] = N - 1;
+      bs[3] = N - 1;
+    }
     for (std::uint64_t lane{}; lane < 4; ++lane) {
-      as[lane] = (i == 0 && lane == 0)   ? 0
-                 : (i == 0 && lane == 1) ? max_a
-                 : (i == 0 && lane == 2) ? bound * N - 1
-                                         : rng() % (max_a + 1);
-      bs[lane] = (i == 0) ? (lane == 0 ? 0 : N - 1) : rng() % N;
       bps[lane] = modmul_type::precompute(bs[lane]);
     }
     const __m256i va{sventt::avx2::load(as)};
@@ -274,15 +284,22 @@ template <class modmul_type> void verify_avx2_butterflies() {
   constexpr std::uint64_t step{bound * N};
   const std::uint64_t rm1{modmul_type::from_montgomery(UINT64_C(1))};
 
-  std::mt19937_64 rng{N + 1};
+  std::default_random_engine rng{N + 1};
+  std::uniform_int_distribution<std::uint64_t> dist_step{UINT64_C(0), step - 1};
+  std::uniform_int_distribution<std::uint64_t> dist_N{UINT64_C(0), N - 1};
   for (std::uint64_t i{}; i < UINT64_C(200); ++i) {
     alignas(32) std::uint64_t x0s[4], x1s[4], ws[4], w0s[4], w1s[4];
-    for (std::uint64_t lane{}; lane < 4; ++lane) {
-      x0s[lane] = (i == 0) ? step - 1 : rng() % step;
-      x1s[lane] = (i == 0) ? 0 : rng() % step;
-      ws[lane] = (i == 0) ? N - 1 : rng() % N;
-      w0s[lane] = rng() % N;
-      w1s[lane] = rng() % N;
+    std::ranges::generate(x0s, [&rng, &dist_step] { return dist_step(rng); });
+    std::ranges::generate(x1s, [&rng, &dist_step] { return dist_step(rng); });
+    std::ranges::generate(ws, [&rng, &dist_N] { return dist_N(rng); });
+    std::ranges::generate(w0s, [&rng, &dist_N] { return dist_N(rng); });
+    std::ranges::generate(w1s, [&rng, &dist_N] { return dist_N(rng); });
+    if (i == 0) {
+      for (std::uint64_t lane{}; lane < 4; ++lane) {
+        x0s[lane] = step - 1;
+        x1s[lane] = 0;
+        ws[lane] = N - 1;
+      }
     }
     const __m256i w{sventt::avx2::load(ws)};
     const __m256i wp{modmul_type::precompute(w)};
@@ -1209,9 +1226,10 @@ TEST(LazyAVX2, Full64RejectedByLazyTrait) {
   EXPECT_EQ(sventt::lazy::get_default_bound<modulus_64_type>(), UINT64_C(0));
   using modmul_type = sventt::PAdic64AVX2<modulus_64_type>;
   constexpr std::uint64_t N{modulus_64_type::get_modulus()};
-  std::mt19937_64 rng{9};
+  std::default_random_engine rng{9};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
   for (std::uint64_t i{}; i < UINT64_C(200); ++i) {
-    const std::uint64_t a{rng() % N}, b{rng() % N};
+    const std::uint64_t a{dist(rng)}, b{dist(rng)};
     const __m256i va{sventt::avx2::set1(a)};
     const __m256i vb{sventt::avx2::set1(b)};
     const std::uint64_t expected{

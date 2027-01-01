@@ -25,11 +25,12 @@ void verify_modmul(const std::uint64_t N, const std::uint64_t seed) {
                                                 modulus_type::get_modulus()> +
                                             sventt::Modulus::Generator<3>>>);
 
-  std::mt19937_64 rng{seed};
+  std::default_random_engine rng{seed};
+  std::uniform_int_distribution<std::uint64_t> dist{UINT64_C(0), N - 1};
 
   for (std::uint64_t i{}; i < UINT64_C(2000); ++i) {
-    const std::uint64_t a{rng() % N};
-    const std::uint64_t b{rng() % N};
+    const std::uint64_t a{dist(rng)};
+    const std::uint64_t b{dist(rng)};
     const std::uint64_t a_rep{is_montgomery ? modmul_type::to_montgomery(a)
                                             : a};
     const std::uint64_t b_rep{is_montgomery ? modmul_type::to_montgomery(b)
