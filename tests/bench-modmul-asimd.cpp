@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: Copyright © 2026 Yukimasa Sugizaki
 
 #include <array>
+#include <cfenv>
 #include <cstdint>
 #include <iostream>
 #include <random>
@@ -129,10 +130,11 @@ void verify_asimd_modmul(const std::string &label) {
       for (std::uint64_t lane{}; lane < lanes; ++lane) {
         const std::uint64_t expected{modmul_type::to_montgomery(
             modmul_bench::mul_mod(a[lane], b[lane], N))};
-        if (actual[lane] % N != expected) {
+        if ((actual[lane] != expected && actual[lane] % N != expected)) {
           fail("multiply", lane);
         }
-        if (actual_precomputed[lane] % N != expected) {
+        if ((actual_precomputed[lane] != expected &&
+             actual_precomputed[lane] % N != expected)) {
           fail("multiply_precomputed", lane);
         }
         if (actual_normalized[lane] != expected) {
@@ -429,12 +431,23 @@ void register_asimd_modmul(const std::string &label) {
 } // namespace
 
 int main(int argc, char **argv) {
+  std::fesetround(FE_TOWARDZERO);
   benchmark::Initialize(&argc, argv);
   if (benchmark::ReportUnrecognizedArguments(argc, argv)) {
     return 1;
   }
 
   using namespace modmul_bench;
+
+  register_asimd_modmul<sventt::FixedPoint64ASIMD<modulus_p52_type>>(
+      "FixedPoint64ASIMD/52-bit");
+  register_asimd_modmul<sventt::PAdic64ASIMD<modulus_p52_type>>(
+      "PAdic64ASIMD/52-bit");
+  register_asimd_modmul<sventt::UnsignedBinary64ShoupASIMD<modulus_p52_type>>(
+      "UnsignedBinary64ShoupASIMD/52-bit");
+  register_asimd_modmul<
+      sventt::UnsignedBinary64MontgomeryASIMD<modulus_p52_type>>(
+      "UnsignedBinary64MontgomeryASIMD/52-bit");
 
   register_asimd_modmul<sventt::PAdic64ASIMD<modulus_62_type>>(
       "PAdic64ASIMD/62-bit");

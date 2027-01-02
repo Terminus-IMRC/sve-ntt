@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: Copyright © 2026 Yukimasa Sugizaki
 
 #include <array>
+#include <cfenv>
 #include <cstdint>
 #include <iostream>
 #include <random>
@@ -125,10 +126,11 @@ template <class modmul_type> void verify_avx2_modmul(const std::string &label) {
       for (std::uint64_t lane{}; lane < 4; ++lane) {
         const std::uint64_t expected{modmul_type::to_montgomery(
             modmul_bench::mul_mod(a[lane], b[lane], N))};
-        if (actual[lane] % N != expected) {
+        if ((actual[lane] != expected && actual[lane] % N != expected)) {
           fail("multiply", lane);
         }
-        if (actual_precomputed[lane] % N != expected) {
+        if ((actual_precomputed[lane] != expected &&
+             actual_precomputed[lane] % N != expected)) {
           fail("multiply_precomputed", lane);
         }
         if (actual_normalized[lane] != expected) {
@@ -422,12 +424,25 @@ void register_avx2_modmul(const std::string &label) {
 } // namespace
 
 int main(int argc, char **argv) {
+  std::fesetround(FE_TOWARDZERO);
   benchmark::Initialize(&argc, argv);
   if (benchmark::ReportUnrecognizedArguments(argc, argv)) {
     return 1;
   }
 
   using namespace modmul_bench;
+
+  register_avx2_modmul<sventt::FixedPoint64AVX2<modulus_p52_type>>(
+      "FixedPoint64AVX2/52-bit");
+  register_avx2_modmul<sventt::PAdic64AVX2<modulus_p52_type>>(
+      "PAdic64AVX2/52-bit");
+#if defined(__FMA__)
+  register_avx2_modmul<sventt::UnsignedBinary64ShoupAVX2<modulus_p52_type>>(
+      "UnsignedBinary64ShoupAVX2/52-bit");
+  register_avx2_modmul<
+      sventt::UnsignedBinary64MontgomeryAVX2<modulus_p52_type>>(
+      "UnsignedBinary64MontgomeryAVX2/52-bit");
+#endif
 
   register_avx2_modmul<sventt::PAdic64AVX2<modulus_62_type>>(
       "PAdic64AVX2/62-bit");

@@ -13,6 +13,8 @@ namespace modmul_bench {
 
 inline constexpr std::uint64_t seed{UINT64_C(0x243f'6a88'85a3'08d3)};
 
+using modulus_p52_type =
+    sventt::Modulus<UINT64_C(0x000f'ffff'ffff'f001), UINT64_C(19)>;
 using modulus_62_type =
     sventt::Modulus<UINT64_C(0x3a00'0000'0000'0001), UINT64_C(3)>;
 using modulus_63_type =

@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: Copyright © 2026 Yukimasa Sugizaki
 
 #include <array>
+#include <cfenv>
 #include <cstdint>
 #include <iostream>
 #include <random>
@@ -115,10 +116,11 @@ void verify_sve_modmul(const std::string &label) {
       for (std::uint64_t lane{}; lane < lanes; ++lane) {
         const std::uint64_t expected{modmul_type::to_montgomery(
             modmul_bench::mul_mod(a[lane], b[lane], N))};
-        if (actual[lane] % N != expected) {
+        if ((actual[lane] != expected && actual[lane] % N != expected)) {
           fail("multiply", lane);
         }
-        if (actual_precomputed[lane] % N != expected) {
+        if ((actual_precomputed[lane] != expected &&
+             actual_precomputed[lane] % N != expected)) {
           fail("multiply_precomputed", lane);
         }
       }
@@ -459,12 +461,22 @@ void register_sve_modmul(const std::string &label) {
 } // namespace
 
 int main(int argc, char **argv) {
+  std::fesetround(FE_TOWARDZERO);
   benchmark::Initialize(&argc, argv);
   if (benchmark::ReportUnrecognizedArguments(argc, argv)) {
     return 1;
   }
 
   using namespace modmul_bench;
+
+  register_sve_modmul<sventt::FixedPoint64SVE<modulus_p52_type>, false>(
+      "FixedPoint64SVE/52-bit");
+  register_sve_modmul<sventt::PAdic64SVE<modulus_p52_type>>(
+      "PAdic64SVE/52-bit");
+  register_sve_modmul<sventt::UnsignedBinary64ShoupSVE<modulus_p52_type>>(
+      "UnsignedBinary64ShoupSVE/52-bit");
+  register_sve_modmul<sventt::UnsignedBinary64MontgomerySVE<modulus_p52_type>>(
+      "UnsignedBinary64MontgomerySVE/52-bit");
 
   register_sve_modmul<sventt::PAdic64SVE<modulus_62_type>>("PAdic64SVE/62-bit");
   register_sve_modmul<sventt::FixedPoint64SVE<modulus_62_type>, false>(

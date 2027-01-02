@@ -3,6 +3,7 @@
 
 #include <array>
 #include <bit>
+#include <cfenv>
 #include <cstdint>
 #include <iostream>
 #include <random>
@@ -83,7 +84,7 @@ template <class modmul_type> void verify_modmul(const std::string &label) {
     for (std::uint64_t lane{}; lane < lanes; ++lane) {
       const std::uint64_t expected{modmul_type::to_montgomery(
           modmul_bench::mul_mod(al[lane], bl[lane], N))};
-      if (product[lane] % N != expected) {
+      if ((product[lane] != expected && product[lane] % N != expected)) {
         throw std::runtime_error{label + ": multiply mismatch"};
       }
       if (product_n[lane] != expected) {
@@ -105,7 +106,8 @@ template <class modmul_type> void verify_modmul(const std::string &label) {
         const std::uint64_t expected1{
             modmul_type::to_montgomery(modmul_bench::mul_mod(
                 modmul_bench::sub_mod(al[lane], bl[lane], N), w0l[lane], N))};
-        if (y0[lane] % N != expected0 || y1[lane] % N != expected1) {
+        if ((y0[lane] != expected0 && y0[lane] % N != expected0) ||
+            (y1[lane] != expected1 && y1[lane] % N != expected1)) {
           throw std::runtime_error{label + ": butterfly mismatch"};
         }
       }
@@ -122,7 +124,8 @@ template <class modmul_type> void verify_modmul(const std::string &label) {
         const std::uint64_t expected1{
             modmul_type::to_montgomery(modmul_bench::mul_mod(
                 modmul_bench::sub_mod(al[lane], bl[lane], N), w1l[lane], N))};
-        if (y0[lane] % N != expected0 || y1[lane] % N != expected1) {
+        if ((y0[lane] != expected0 && y0[lane] % N != expected0) ||
+            (y1[lane] != expected1 && y1[lane] % N != expected1)) {
           throw std::runtime_error{label + ": two-twiddle butterfly mismatch"};
         }
       }
@@ -332,12 +335,19 @@ template <class modulus_type> void register_width(const std::string &width) {
 } // namespace
 
 int main(int argc, char **argv) {
+  std::fesetround(FE_TOWARDZERO);
   benchmark::Initialize(&argc, argv);
   if (benchmark::ReportUnrecognizedArguments(argc, argv)) {
     return 1;
   }
 
   using namespace sventt;
+
+  register_modmul<UnsignedBinary64ShoupAVX512<modmul_bench::modulus_p52_type>>(
+      "Binary64Shoup/proposed", "52-bit");
+  register_modmul<
+      UnsignedBinary64MontgomeryAVX512<modmul_bench::modulus_p52_type>>(
+      "Binary64Montgomery/proposed", "52-bit");
 
   register_width<Modulus<UINT64_C(0x0000'ffff'ffff'c001), UINT64_C(5)>>(
       "48-bit");
