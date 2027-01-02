@@ -177,6 +177,25 @@ $ cmake --install build/ --prefix /path/to/prefix
 ```
 
 
+## Binary64 modular multiplication and NTT
+
+The `UnsignedBinary64Shoup*` and `UnsignedBinary64Montgomery*` classes implement
+the implicit round-to-integral variants of unsigned Shoup and Montgomery
+multiplication using only IEEE 754 binary64 operations. They are available for
+AVX2 (with FMA), AVX-512F, fixed-length SVE, and ASIMD, and work with the
+existing NTT layers and kernels.
+
+- Shoup supports moduli up to $2^{52}$.
+- Montgomery supports odd moduli up to $2^{52}+1$.
+- Both require the current floating-point rounding mode to be
+  round-toward-zero (`FE_TOWARDZERO`) while preparing or consuming auxiliary
+  data, and must not be compiled with `-ffast-math`. The floating-point
+  environment is thread-local; see `sventt::RoundingModeGuard` and apply it in
+  each thread that executes a binary64 kernel.
+- NTT buffers still use `std::uint64_t` elements, containing the bit patterns
+  of binary64 values. Use `to_operand` and `from_operand` to convert canonical
+  residues to and from the stored representation.
+
 ## License and contribution
 
 For license and copyright notices, see the SPDX file tags in each file.
