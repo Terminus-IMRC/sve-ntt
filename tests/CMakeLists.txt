@@ -332,3 +332,121 @@ foreach(ntt_test IN LISTS ntt_test_list)
                         benchmark::benchmark)
   add_test(NAME test-ntt-${ntt_test} COMMAND test-ntt-${ntt_test})
 endforeach()
+
+if(SVENTT_AVX2_FMA_BUILD
+   OR SVENTT_AVX512_BUILD
+   OR SVENTT_SVE_BUILD
+   OR SVENTT_ASIMD_BUILD)
+  add_executable(test-binary64-modmul test-binary64-modmul.cpp)
+  target_compile_options(test-binary64-modmul PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(test-binary64-modmul ${SVENTT_LINK_LIBRARIES}
+                        GTest::gtest_main)
+  gtest_discover_tests(test-binary64-modmul)
+endif()
+
+set(binary64_ntt_test_list)
+if(SVENTT_AVX2_FMA_BUILD)
+  list(
+    APPEND
+    binary64_ntt_test_list
+    iterative-avx2-binary64-shoup-two12
+    iterative-avx2-binary64-montgomery-two12
+    recursive-avx2-binary64-montgomery-radix248-two13
+    recursive-avx2-binary64-montgomery-blocked-two13)
+endif()
+if(SVENTT_AVX512_BUILD)
+  list(
+    APPEND
+    binary64_ntt_test_list
+    iterative-avx512-binary64-shoup-two12
+    iterative-avx512-binary64-montgomery-two12
+    recursive-avx512-binary64-montgomery-radix248-two13
+    recursive-avx512-binary64-montgomery-blocked-two13)
+endif()
+if(SVENTT_SVE_BUILD)
+  list(
+    APPEND
+    binary64_ntt_test_list
+    iterative-sve-binary64-shoup-two12
+    iterative-sve-binary64-montgomery-two12
+    recursive-sve-binary64-montgomery-radix248-two13
+    recursive-sve-binary64-montgomery-blocked-two13)
+endif()
+if(SVENTT_ASIMD_BUILD)
+  list(
+    APPEND
+    binary64_ntt_test_list
+    iterative-asimd-binary64-shoup-two12
+    iterative-asimd-binary64-montgomery-two12
+    recursive-asimd-binary64-montgomery-radix248-two13
+    recursive-asimd-binary64-montgomery-blocked-two13)
+endif()
+foreach(ntt_test IN LISTS binary64_ntt_test_list)
+  add_executable(test-ntt-binary64-${ntt_test} bench-binary64-ntt.cpp)
+  target_compile_definitions(
+    test-ntt-binary64-${ntt_test}
+    PRIVATE
+      BINARY64_NTT_TEST_CASE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/ntt-tests-binary64/${ntt_test}.hpp"
+  )
+  target_compile_options(test-ntt-binary64-${ntt_test}
+                         PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(test-ntt-binary64-${ntt_test}
+                        ${SVENTT_LINK_LIBRARIES} benchmark::benchmark)
+  add_test(NAME test-ntt-binary64-${ntt_test}
+           COMMAND test-ntt-binary64-${ntt_test})
+endforeach()
+
+if(SVENTT_AVX2_BUILD)
+  add_executable(test-ntt-p52-integer-avx2 bench-ntt.cpp)
+  target_compile_definitions(
+    test-ntt-p52-integer-avx2
+    PRIVATE
+      NTT_TEST_CASE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/ntt-tests-binary64/iterative-avx2-integer-two12.hpp"
+  )
+  target_compile_options(test-ntt-p52-integer-avx2
+                         PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(test-ntt-p52-integer-avx2 ${SVENTT_LINK_LIBRARIES}
+                        benchmark::benchmark)
+  add_test(NAME test-ntt-p52-integer-avx2 COMMAND test-ntt-p52-integer-avx2)
+endif()
+if(SVENTT_AVX512IFMA_BUILD)
+  add_executable(test-ntt-p52-integer-avx512 bench-ntt.cpp)
+  target_compile_definitions(
+    test-ntt-p52-integer-avx512
+    PRIVATE
+      NTT_TEST_CASE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/ntt-tests-binary64/iterative-avx512-integer-two12.hpp"
+  )
+  target_compile_options(test-ntt-p52-integer-avx512
+                         PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(test-ntt-p52-integer-avx512 ${SVENTT_LINK_LIBRARIES}
+                        benchmark::benchmark)
+  add_test(NAME test-ntt-p52-integer-avx512
+           COMMAND test-ntt-p52-integer-avx512)
+endif()
+if(SVENTT_SVE_BUILD)
+  add_executable(test-ntt-p52-integer-sve bench-ntt.cpp)
+  target_compile_definitions(
+    test-ntt-p52-integer-sve
+    PRIVATE
+      NTT_TEST_CASE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/ntt-tests-binary64/iterative-sve-integer-two12.hpp"
+  )
+  target_compile_options(test-ntt-p52-integer-sve
+                         PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(test-ntt-p52-integer-sve ${SVENTT_LINK_LIBRARIES}
+                        benchmark::benchmark)
+  add_test(NAME test-ntt-p52-integer-sve COMMAND test-ntt-p52-integer-sve)
+endif()
+if(SVENTT_ASIMD_BUILD)
+  add_executable(test-ntt-p52-integer-asimd bench-ntt.cpp)
+  target_compile_definitions(
+    test-ntt-p52-integer-asimd
+    PRIVATE
+      NTT_TEST_CASE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/ntt-tests-binary64/iterative-asimd-integer-two12.hpp"
+  )
+  target_compile_options(test-ntt-p52-integer-asimd
+                         PRIVATE ${SVENTT_CXX_FLAGS})
+  target_link_libraries(test-ntt-p52-integer-asimd ${SVENTT_LINK_LIBRARIES}
+                        benchmark::benchmark)
+  add_test(NAME test-ntt-p52-integer-asimd
+           COMMAND test-ntt-p52-integer-asimd)
+endif()
