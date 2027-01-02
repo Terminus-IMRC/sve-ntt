@@ -6,6 +6,7 @@
 
 #include "sventt/lazy.hpp"
 #include "sventt/modulus.hpp"
+#include "sventt/rounding-mode.hpp"
 #include "sventt/twiddle.hpp"
 #include "sventt/utility.hpp"
 #include "sventt/vector.hpp"
@@ -46,6 +47,7 @@
 #include "sventt/transposition/sve/in-register-row-first.hpp"
 #include "sventt/transposition/sve/in-register.hpp"
 
+#include "sventt/modmul/sve/binary64.hpp"
 #include "sventt/modmul/sve/extended-harvey-64.hpp"
 #include "sventt/modmul/sve/fixed-point-64.hpp"
 #include "sventt/modmul/sve/lazy-fixed-point-64.hpp"
@@ -72,6 +74,7 @@
 #include "sventt/transposition/asimd/common.hpp"
 #include "sventt/transposition/asimd/in-register.hpp"
 
+#include "sventt/modmul/asimd/binary64.hpp"
 #include "sventt/modmul/asimd/extended-harvey-64.hpp"
 #include "sventt/modmul/asimd/fixed-point-64.hpp"
 #include "sventt/modmul/asimd/lazy-fixed-point-64.hpp"
@@ -108,6 +111,10 @@
 #include "sventt/modmul/avx2/p-adic-64.hpp"
 #include "sventt/modmul/avx2/p-adic-interleave-64.hpp"
 
+#if defined(__FMA__)
+#include "sventt/modmul/avx2/binary64.hpp"
+#endif
+
 #include "sventt/layer/avx2/blocked-generic.hpp"
 #include "sventt/layer/avx2/generic.hpp"
 #include "sventt/layer/avx2/lazy-radix-eight.hpp"
@@ -128,6 +135,7 @@
 #include "sventt/transposition/avx512/common.hpp"
 #include "sventt/transposition/avx512/in-register.hpp"
 
+#include "sventt/modmul/avx512/binary64.hpp"
 #include "sventt/modmul/avx512/extended-harvey-64.hpp"
 #include "sventt/modmul/avx512/fixed-point-64.hpp"
 #include "sventt/modmul/avx512/lazy-fixed-point-64.hpp"

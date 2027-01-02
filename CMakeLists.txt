@@ -17,6 +17,8 @@ function(sventt_check_source var source)
 endfunction()
 
 sventt_check_source(SVENTT_AVX2_BUILD "static_assert(__AVX2__);")
+sventt_check_source(SVENTT_AVX2_FMA_BUILD
+                    "static_assert(__AVX2__ && __FMA__);")
 sventt_check_source(SVENTT_AVX512_BUILD "static_assert(__AVX512F__);")
 sventt_check_source(SVENTT_AVX512IFMA_BUILD
                     "static_assert(__AVX512IFMA__ && __AVX512DQ__);")
@@ -27,6 +29,7 @@ sventt_check_source(
   "static_assert(__ARM_FEATURE_SVE && __ARM_FEATURE_SVE_BITS != 0);")
 
 message(STATUS "SVENTT_AVX2_BUILD: ${SVENTT_AVX2_BUILD}")
+message(STATUS "SVENTT_AVX2_FMA_BUILD: ${SVENTT_AVX2_FMA_BUILD}")
 message(STATUS "SVENTT_AVX512_BUILD: ${SVENTT_AVX512_BUILD}")
 message(STATUS "SVENTT_AVX512IFMA_BUILD: ${SVENTT_AVX512IFMA_BUILD}")
 message(STATUS "SVENTT_ASIMD_BUILD: ${SVENTT_ASIMD_BUILD}")
